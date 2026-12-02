@@ -4,14 +4,14 @@ import pdfplumber
 import pytesseract
 from pdf2image import convert_from_bytes
 from PIL import Image, ImageOps, ImageEnhance
+from datetime import datetime
 import re
 import io
-from datetime import datetime
 
 # Configuração da página
 st.set_page_config(
-    page_title="Analisador Multicredores & Saneamento de Dívidas",
-    page_icon="💳",
+    page_title="Analisador Multicredores & Rito Lei 14.181/2021",
+    page_icon="⚖️",
     layout="wide"
 )
 
@@ -23,18 +23,18 @@ def detectar_banco(texto: str, nome_arquivo: str) -> str:
     """Identifica automaticamente o banco emissor a partir do texto da fatura ou nome do arquivo."""
     base_busca = (texto[:2500] + " " + nome_arquivo).lower()
     bancos = [
-        ("Nubank", r"nubank|nu\s*pagamentos"),
-        ("Itaú", r"ita[uú]|itaucard|personnalit[eé]"),
-        ("Bradesco", r"bradesco|bradescard"),
-        ("Banco do Brasil", r"banco\s+do\s+brasil|ourocard|\bbb\b"),
-        ("Santander", r"santander|way\s+santander"),
-        ("Caixa Econômica", r"caixa\s+econ[oô]mica|\bcaixa\b|elo\s+caixa"),
-        ("Banco Inter", r"banco\s+inter|\binter\b"),
-        ("C6 Bank", r"c6\s*bank|\bc6\b"),
-        ("BTG Pactual", r"btg\s*pactual|\bbtg\b"),
-        ("PicPay", r"picpay"),
-        ("Mercado Pago", r"mercado\s+pago|mercado\s+livre"),
-        ("XP Investimentos", r"banco\s+xp|cart[aã]o\s+xp"),
+        ("Nubank (Nu Pagamentos S.A.)", r"nubank|nu\s*pagamentos"),
+        ("Itaú Unibanco S.A.", r"ita[uú]|itaucard|personnalit[eé]"),
+        ("Banco Bradesco S.A.", r"bradesco|bradescard"),
+        ("Banco do Brasil S.A.", r"banco\s+do\s+brasil|ourocard|\bbb\b"),
+        ("Banco Santander (Brasil) S.A.", r"santander|way\s+santander"),
+        ("Caixa Econômica Federal", r"caixa\s+econ[oô]mica|\bcaixa\b|elo\s+caixa"),
+        ("Banco Inter S.A.", r"banco\s+inter|\binter\b"),
+        ("Banco C6 S.A.", r"c6\s*bank|\bc6\b"),
+        ("Banco BTG Pactual S.A.", r"btg\s*pactual|\bbtg\b"),
+        ("PicPay Instituição de Pagamento S.A.", r"picpay"),
+        ("Mercado Pago Instituição de Pagamento Ltda.", r"mercado\s+pago|mercado\s+livre"),
+        ("Banco XP S.A.", r"banco\s+xp|cart[aã]o\s+xp"),
         ("Sicredi", r"sicredi"),
         ("Sicoob", r"sicoob"),
     ]
@@ -196,208 +196,101 @@ def calcular_parcela_price(principal: float, taxa_mensal_pct: float, meses: int)
     return principal * (i * (1 + i)**meses) / ((1 + i)**meses - 1)
 
 
-def gerar_planejamento_saudavel_texto(
-    renda: float,
-    custo_essencial: float,
-    reserva_dia_a_dia: float,
-    crp: float,
-    passivo_total: float
-) -> str:
-    """Gera protocolo personalizado de saúde financeira baseado em Economia Comportamental e BCB/OCDE."""
-    data_hoje = datetime.now().strftime("%d/%m/%Y")
-    teto_semanal_dia_a_dia = reserva_dia_a_dia / 4.33 if reserva_dia_a_dia > 0 else 0.0
-    reserva_emergencia_3m = custo_essencial * 3
-    reserva_emergencia_6m = custo_essencial * 6
-    aporte_pos_quitacao = crp * 0.60
-    lazer_pos_quitacao = crp * 0.40
-    meses_colchao_3m = int(reserva_emergencia_3m / aporte_pos_quitacao) + 1 if aporte_pos_quitacao > 0 else 0
-
-    return f"""================================================================================
-PROTOCOLO DE SANEAMENTO E PLANEJAMENTO FINANCEIRO SAUDÁVEL
-Data de Emissão: {data_hoje}
-Embasamento: Economia Comportamental (Thaler/Sunstein), Diretrizes BCB/OCDE e Lei 14.181/2021
-================================================================================
-
-1. DIAGNÓSTICO DE EQUILÍBRIO ORÇAMENTÁRIO
---------------------------------------------------------------------------------
-• Renda Líquida Mensal Base:              R$ {renda:,.2f}
-• Custo de Subsistência Protegido:       R$ {custo_essencial:,.2f} ({(custo_essencial/renda*100 if renda>0 else 0):.1f}% da renda)
-• Margem Livre para o Dia a Dia:         R$ {reserva_dia_a_dia:,.2f}/mês (Teto semanal: R$ {teto_semanal_dia_a_dia:,.2f})
-• Capacidade Real de Pagamento (CRP):    R$ {crp:,.2f}/mês ({(crp/renda*100 if renda>0 else 0):.1f}% da renda)
-• Passivo Total Consolidado Mapeado:     R$ {passivo_total:,.2f}
-
-2. OS 4 PILARES CIENTÍFICOS PARA EVITAR REINCIDÊNCIA EM DÍVIDAS
---------------------------------------------------------------------------------
-
-PILAR 1: CONTABILIDADE MENTAL E SEGREGAÇÃO DE CONTAS (Mental Accounting - R. Thaler)
-Estudos demonstram que misturar dinheiro de contas fixas com dinheiro de gastos diários gera
-a "ilusão de saldo disponível". Separe o dinheiro no dia em que o salário cair em 3 ambientes:
-  [Conta A - Custos Fixos Intocáveis]: Transfira R$ {(custo_essencial - reserva_dia_a_dia):,.2f} imediatamente para
-    pagar moradia, alimentação básica, água/luz e saúde. Nunca use cartão de débito dessa conta.
-  [Conta B - Fluxo Semanal do Dia a Dia]: Transfira R$ {teto_semanal_dia_a_dia:,.2f} toda segunda-feira.
-    Trabalhar com orçamento semanal reduz a exaustão cognitiva e evita que o dinheiro acabe no dia 15.
-  [Conta C - Blindagem de Acordos / Reserva]: Transfira R$ {crp:,.2f} no dia do pagamento para honrar
-    exclusivamente o plano de quitação (ou formar reserva para acordo à vista).
-
-PILAR 2: ARQUITETURA DE ESCOLHA E PRÉ-COMPROMETIMENTO (Save More Tomorrow)
-A força de vontade humana é um recurso finito e falha sob estresse financeiro. Substitua decisões
-diárias por regras automáticas:
-  • Programe transferências automáticas (Pix agendado) para o mesmo dia do recebimento do salário.
-  • Nunca dependa de "guardar o que sobrar no fim do mês" — o cérebro adapta o consumo ao saldo visível.
-
-PILAR 3: DESIGN DE ATRITO CONTRA IMPULSOS E CRÉDITO ROTATIVO (Friction Design)
-A facilidade do pagamento digital (1-clique e aproximação) anestesia a "dor do pagamento" (Prelec & Loewenstein):
-  • Desative o limite de cheque especial e reduza o limite do cartão de crédito para R$ 0,00 (ou apenas
-    o valor exato de assinaturas essenciais cobertas no orçamento).
-  • Exclua cartões salvos em aplicativos de delivery, transporte e e-commerce.
-  • Regra das 72 Horas: Qualquer compra não prevista acima de R$ 100,00 exige espera obrigatória de
-    3 dias antes da decisão. Mais de 70% dos impulsos desaparecem após esse intervalo.
-
-PILAR 4: CONSTRUÇÃO DO COLCHÃO DE LIQUIDEZ (Diretriz OCDE / Banco Central)
-A principal causa de retorno ao endividamento após acordos é a ocorrência de um imprevisto médico,
-doméstico ou profissional sem reserva líquida:
-  • Meta Mínima de Segurança (3 meses de custos essenciais): R$ {reserva_emergencia_3m:,.2f}
-  • Meta Ideal de Blindagem (6 meses de custos essenciais):   R$ {reserva_emergencia_6m:,.2f}
-  • Transição Pós-Quitação: Assim que liquidar os acordos, redirecione 60% da sua CRP
-    (R$ {aporte_pos_quitacao:,.2f}/mês) para Tesouro Selic ou CDB 100% CDI com liquidez diária.
-    Você atingirá a meta mínima de 3 meses em aproximadamente {meses_colchao_3m} meses, liberando os
-    outros 40% (R$ {lazer_pos_quitacao:,.2f}/mês) para qualidade de vida e lazer sem culpa.
-
-3. CHECKLIST DE MANUTENÇÃO MENSAL (15 MINUTOS)
---------------------------------------------------------------------------------
-[ ] Dia do Salário: Executar imediatamente a divisão entre Conta A, Conta B e Conta C.
-[ ] Toda Segunda-feira: Conferir o teto semanal de R$ {teto_semanal_dia_a_dia:,.2f} para gastos correntes.
-[ ] Regra de Ouro: Jamais contratar novo empréstimo para pagar parcela de acordo anterior.
-================================================================================
-"""
+def formatar_moeda_br(valor: float) -> str:
+    return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def gerar_minuta_peticao_14181(
-    destinatario: str,
+def gerar_minuta_peticao(
+    comarca: str,
     nome_autor: str,
-    cpf_autor: str,
-    profissao_autor: str,
-    endereco_autor: str,
-    cidade_uf: str,
-    renda: float,
-    moradia: float,
-    alimentacao: float,
-    contas_basicas: float,
-    saude_transporte: float,
-    reserva_dia_a_dia: float,
+    qualificacao_autor: str,
+    renda_liquida: float,
+    despesas_dict: dict,
     custo_protegido: float,
-    crp: float,
-    df_credores: pd.DataFrame,
+    capacidade_pagamento: float,
+    df_rateio: pd.DataFrame,
+    passivo_global: float,
     prazo_meses: int,
     carencia_dias: int
 ) -> str:
-    """Gera minuta estruturada de Petição Inicial / Requerimento de Repactuação (Art. 104-A CDC)."""
+    """Gera a minuta completa da Petição Inicial de Repactuação de Dívidas (Art. 104-A do CDC)."""
+    lista_reus = "\n".join([f"   - {row['Banco / Credor']}" for _, row in df_rateio.iterrows()])
+    
+    linhas_tabela_credores = ""
+    for _, row in df_rateio.iterrows():
+        linhas_tabela_credores += (
+            f"   * {row['Banco / Credor']}: Passivo de {formatar_moeda_br(row['Dívida Total (R$)'])} "
+            f"({row['Peso na Dívida (%)']:.2f}% do total) -> Parcela Mensal Proposta: {formatar_moeda_br(row['Teto Mensal Rateado (R$)'])}\n"
+        )
+
     data_hoje = datetime.now().strftime("%d/%m/%Y")
-    passivo_total = df_credores["Dívida Total (R$)"].sum() if not df_credores.empty else 0.0
 
-    # Monta qualificação dos requeridos e tabela demonstrativa
-    lista_requeridos_txt = ""
-    tabela_rateio_txt = (
-        f"{'CREDOR':<24} | {'MODALIDADE':<20} | {'SALDO DEVEDOR':>14} | {'PESO':>7} | {'PARCELA PROPOSTA':>16}\n"
-        + "-" * 90 + "\n"
-    )
+    minuta = f"""EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA ___ VARA CÍVEL / JUIZADO ESPECIAL CÍVEL DA COMARCA DE {comarca.upper()}
 
-    if not df_credores.empty and passivo_total > 0:
-        for idx, row in df_credores.iterrows():
-            banco = str(row["Banco / Credor"])
-            mod = str(row["Modalidade"])
-            divida = float(row["Dívida Total (R$)"])
-            peso = float(row["Peso na Dívida (%)"])
-            teto_mensal = float(row["Teto Mensal Rateado (R$)"])
+PRIORIDADE DE TRAMITAÇÃO — RITO ESPECIAL DO SUPERENDIVIDAMENTO (LEI Nº 14.181/2021)
+PEDIDO DE TUTELA DE URGÊNCIA DE NATUREZA ANTECIPADA
 
-            lista_requeridos_txt += f"{idx + 1}. {banco} (Pessoa Jurídica de Direito Privado - Instituição Financeira);\n"
-            tabela_rateio_txt += (
-                f"{banco[:24]:<24} | {mod[:20]:<20} | R$ {divida:>11,.2f} | {peso:>6.2f}% | R$ {teto_mensal:>13,.2f}\n"
-            )
-    else:
-        lista_requeridos_txt = "1. [INSERIR NOME DOS BANCOS / INSTITUIÇÕES FINANCEIRAS CREDORAS];\n"
-        tabela_rateio_txt += "[Nenhuma dívida consolidada carregada no simulador]\n"
-
-    tabela_rateio_txt += "-" * 90 + "\n"
-    tabela_rateio_txt += f"{'TOTAL CONSOLIDADO':<47} | R$ {passivo_total:>11,.2f} | 100.00% | R$ {crp:>13,.2f}\n"
-
-    return f"""{destinatario.upper()}
-
-Processo nº: [DISTRIBUIÇÃO POR DEPENDÊNCIA / NOVO]
-Procedimento: Repactuação de Dívidas por Superendividamento (Arts. 104-A a 104-C do CDC — Lei nº 14.181/2021)
-
-
-{nome_autor.upper()}, [nacionalidade], [estado civil], {profissao_autor}, inscrito(a) no CPF sob o nº {cpf_autor}, residente e domiciliado(a) em {endereco_autor}, vem, respeitosamente, à presença de Vossa Excelência / Vossa Senhoria, propor a presente:
+{nome_autor.upper()}, {qualificacao_autor}, vem, respeitosamente, à presença de Vossa Excelência, por seu(sua) advogado(a) infra-assinado(a), propor a presente
 
 AÇÃO DE REPACTUAÇÃO DE DÍVIDAS POR SUPERENDIVIDAMENTO
-(Com Pedido de Tutela de Urgência e Designação de Audiência Conciliatória Global — Art. 104-A do CDC)
+(Com fundamento nos arts. 54-A, 104-A e 104-B do Código de Defesa do Consumidor — Lei nº 14.181/2021)
 
-em face dos seguintes credores quirografários / de consumo:
-{lista_requeridos_txt}
+em face das seguintes instituições financeiras credoras (litisconsórcio passivo necessário para concurso universal de credores):
+{lista_reus}
+
 pelos fatos e fundamentos jurídicos a seguir expostos:
 
-I. DA GRATUIDADE DA JUSTIÇA (Art. 98 do CPC — aplicável na esfera judicial)
-Inicialmente, declara o(a) Requerente, sob as penas da lei, que não possui condições financeiras de arcar com as custas processuais e honorários advocatícios sem prejuízo do próprio sustento e de sua família, conforme demonstrativo orçamentário anexo, fazendo jus aos benefícios da Justiça Gratuita.
+1. DA GRATUIDADE DA JUSTIÇA
+O(A) Requerente encontra-se em situação de manifesta hipossuficiência econômico-financeira, justamente em razão do comprometimento de sua renda líquida com obrigações creditícias que ameaçam sua subsistência básica, não dispondo de recursos para arcar com custas processuais e honorários advocatícios sem prejuízo do próprio sustento e de sua família, requerendo os benefícios da Gratuidade da Justiça, nos termos do art. 98 do CPC.
 
-II. DOS FATOS E DA CONFIGURAÇÃO DO SUPERENDIVIDAMENTO (Art. 54-A, § 1º, do CDC)
-O(A) Requerente é consumidor(a) pessoa natural, de boa-fé, que contraiu obrigações financeiras oriundas de relações de consumo (cartões de crédito e operações de crédito pessoal sem garantia real) junto às instituições requeridas.
+2. SÍNTESE FÁTICA E DEMONSTRAÇÃO DA IMPOSSIBILIDADE DE PAGAMENTO SEM PREJUÍZO DO MÍNIMO EXISTENCIAL
+O(A) Requerente aufere renda líquida mensal de {formatar_moeda_br(renda_liquida)}. Contudo, em decorrência da concessão de crédito rotativo e parcelamentos em cartões de crédito com encargos remuneratórios e moratórios exponenciais, viu seu passivo consumerista atingir o montante consolidado de {formatar_moeda_br(passivo_global)}.
 
-Em razão da incidência cumulativa de encargos remuneratórios e moratórios elevados (efeito bola de neve do crédito rotativo e parcelamentos sucessivos), o comprometimento mensal de suas obrigações atingiu o montante global de R$ {passivo_total:,.2f}, tornando manifestamente impossível o pagamento da totalidade das dívidas sem comprometer o seu mínimo existencial.
+Conforme documentação anexa (extratos bancários, faturas e comprovantes de despesas básicas), o orçamento estritamente necessário à preservação do mínimo existencial do(a) Requerente e de seu núcleo familiar totaliza {formatar_moeda_br(custo_protegido)} mensais, assim discriminado:
+   - Moradia (Aluguel/Condomínio/IPTU): {formatar_moeda_br(despesas_dict['moradia'])}
+   - Alimentação básica e higiene: {formatar_moeda_br(despesas_dict['alimentacao'])}
+   - Serviços essenciais (Água, Energia, Gás, Internet): {formatar_moeda_br(despesas_dict['contas_basicas'])}
+   - Saúde, medicamentos e transporte: {formatar_moeda_br(despesas_dict['saude_transporte'])}
+   - Reserva mínima para subsistência diária e imprevistos: {formatar_moeda_br(despesas_dict['reserva_dia_a_dia'])}
 
-III. DO ORÇAMENTO DE SUBSISTÊNCIA E DA CAPACIDADE REAL DE PAGAMENTO
-Conforme comprovantes anexos (contracheques/extratos e contas de consumo), a realidade financeira mensal do(a) Requerente obedece à seguinte estrutura:
+Deduzido o custo de subsistência protegido ({formatar_moeda_br(custo_protegido)}) da renda líquida mensal ({formatar_moeda_br(renda_liquida)}), apura-se uma Capacidade Real de Pagamento (CRP) de {formatar_moeda_br(capacidade_pagamento)} por mês — único valor passível de destinação aos credores sem violação à dignidade da pessoa humana (art. 1º, III, da CF/88 e Decreto nº 11.567/2023).
 
-1. Renda Líquida Mensal Comprovada: R$ {renda:,.2f}
-2. Despesas Essenciais de Subsistência (Mínimo Existencial Protegido):
-   • Moradia (Aluguel / Condomínio / IPTU): R$ {moradia:,.2f}
-   • Alimentação Básica e Supermercado: R$ {alimentacao:,.2f}
-   • Serviços Essenciais (Água, Energia, Gás, Internet): R$ {contas_basicas:,.2f}
-   • Saúde, Medicamentos e Transporte: R$ {saude_transporte:,.2f}
-   • Margem Mínima para Despesas Correntes do Dia a Dia: R$ {reserva_dia_a_dia:,.2f}
-   -> Total do Custo de Subsistência Protegido: R$ {custo_protegido:,.2f}
+3. DO DIREITO E DO PLANO GLOBAL DE PAGAMENTO (ARTS. 104-A E 104-B DO CDC)
+A Lei nº 14.181/2021 positivou no ordenamento jurídico brasileiro o dever de prevenção e tratamento do superendividamento do consumidor pessoa natural de boa-fé (art. 54-A, § 1º, do CDC), assegurando a instauração de processo de repactuação de dívidas mediante plano de pagamento com prazo máximo de 5 (cinco) anos (60 meses), preservado o mínimo existencial.
 
-3. Capacidade Real de Pagamento (CRP) Disponível para Credores: R$ {crp:,.2f}/mês.
+Em estrita observância ao princípio da igualdade entre os credores (par conditio creditorum), o(a) Requerente apresenta proposta de plano global de pagamento em {prazo_meses} parcelas mensais, com carência inicial de {carencia_dias} dias para o vencimento da primeira parcela (art. 104-A, § 4º, II, do CDC), distribuindo sua Capacidade Real de Pagamento ({formatar_moeda_br(capacidade_pagamento)}/mês) de forma estritamente proporcional ao crédito de cada instituição:
 
-IV. DO DIREITO E DA PRESERVAÇÃO DO MÍNIMO EXISTENCIAL
-A Lei nº 14.181/2021 alterou o Código de Defesa do Consumidor para instituir mecanismos de prevenção e tratamento do superendividamento, consagrando como princípio fundamental a preservação do mínimo existencial (art. 6º, XI e XII, e art. 54-A do CDC, regulamentados pelo Decreto nº 11.567/2023).
+{linhas_tabela_credores}
 
-Nos termos do art. 104-A do CDC, a requerimento do consumidor superendividado, deverá ser instaurado processo de repactuação de dívidas, com vistas à realização de audiência conciliatória presidida pelo juiz (ou órgão integrante do Sistema Nacional de Defesa do Consumidor — Procon, art. 104-C), na qual o consumidor apresentará proposta de plano de pagamento com prazo máximo de 5 (cinco) anos (60 meses), preservados o mínimo existencial, as garantias e as formas de pagamento originalmente pactuadas.
+4. DA TUTELA DE URGÊNCIA (ART. 300 DO CPC C/C ART. 104-A DO CDC)
+Estão presentes a probabilidade do direito (demonstrada pelas faturas anexas e pela incidência direta da Lei nº 14.181/2021) e o perigo de dano irreparável ou de difícil reparação, uma vez que a manutenção de débitos automáticos em conta corrente, bloqueios de limite e encargos de mora inviabiliza a alimentação e moradia do(a) Requerente durante o trâmite processual.
 
-V. DO PLANO DE PAGAMENTO PROPOSTO (RATEIO PROPORCIONAL — PRO-RATA)
-Respeitando a isonomia entre os credores quirografários e o teto mensal seguro de R$ {crp:,.2f}, o(a) Requerente apresenta proposta de plano de pagamento em {prazo_meses} parcelas mensais, com carência inicial de {carencia_dias} dias para o vencimento da primeira parcela (art. 104-A, § 4º, I, do CDC), rateado proporcionalmente ao peso de cada crédito no passivo global:
+5. DOS PEDIDOS
+Diante do exposto, requer a Vossa Excelência:
+a) A concessão dos benefícios da Gratuidade da Justiça (art. 98 do CPC);
+b) O deferimento da Tutela de Urgência para determinar que os Requeridos se abstenham de efetuar descontos em conta corrente/salário referentes às faturas objeto desta ação, suspendendo-se a exigibilidade das parcelas e encargos moratórios até a realização da audiência conciliatória;
+c) A designação de audiência de conciliação global, com a citação/intimação de todos os credores para comparecimento pessoal ou por procurador com poderes especiais para transigir, sob pena de aplicação das sanções previstas no art. 104-A, § 2º, do CDC (suspensão da exigibilidade do débito, interrupção dos encargos da mora e sujeição compulsória ao plano);
+d) Frustrada a conciliação em relação a quaisquer credores, a instauração do processo por superendividamento para revisão e integração dos contratos e repactuação compulsória das dívidas remanescentes (art. 104-B do CDC), homologando-se o plano de pagamento em {prazo_meses} meses, com carência de {carencia_dias} dias e teto mensal global de {formatar_moeda_br(capacidade_pagamento)}, rateado proporcionalmente conforme demonstrado;
+e) A produção de todas as provas em direito admitidas, especialmente documental e pericial contábil, caso necessária.
 
-{tabela_rateio_txt}
-
-VI. DA TUTELA DE URGÊNCIA (Art. 300 do CPC c/c Art. 104-A do CDC)
-Enquanto se aguarda a realização da audiência global de conciliação, a manutenção de descontos automáticos em conta-corrente/salário ou cobranças executivas inviabiliza a própria subsistência do(a) Requerente e esvazia a utilidade do plano coletivo. Presentes a probabilidade do direito (documentação contábil e contracheques) e o perigo de dano (comprometimento alimentar), requer-se a suspensão imediata de descontos em conta-corrente referentes aos contratos objeto desta ação até a audiência conciliatória.
-
-VII. DOS PEDIDOS
-Diante do exposto, requer:
-a) A concessão dos benefícios da Gratuidade da Justiça, nos termos do art. 98 do CPC;
-b) O deferimento da tutela de urgência para determinar que as instituições requeridas se abstenham de efetuar débitos automáticos em conta-corrente/salário relativos aos contratos listados até a realização da audiência global;
-c) A designação de audiência de conciliação global (art. 104-A do CDC), citando/notificando todos os credores para comparecimento, sob pena de suspensão da exigibilidade do débito, interrupção dos encargos da mora e sujeição compulsória ao plano de pagamento (art. 104-A, § 2º, do CDC);
-d) A homologação do plano de pagamento em {prazo_meses} parcelas mensais no teto global de R$ {crp:,.2f}/mês (rateado proporcionalmente conforme tabela acima), com carência de {carencia_dias} dias e exclusão do nome do(a) Requerente dos cadastros de inadimplentes (SPC/Serasa) após a homologação (art. 104-A, § 4º, II, do CDC);
-e) Caso não haja êxito na conciliação em relação a algum credor, a instauração imediata da fase de revisão e integração dos contratos por superendividamento (art. 104-B do CDC), com plano judicial compulsório.
-
-Dá-se à causa o valor de R$ {passivo_total:,.2f}.
+Dá-se à causa o valor de {formatar_moeda_br(passivo_global)}.
 
 Termos em que,
 Pede deferimento.
 
-{cidade_uf}, {data_hoje}.
-
+{comarca}, {data_hoje}.
 
 ____________________________________________________
-{nome_autor}
-[Advogado(a) / OAB nº _______ — se assistido por advogado]
+Advogado(a) — OAB/__ nº ______
 """
+    return minuta
 
 
 # ================= INTERFACE DO USUÁRIO =================
-st.title("💳 Diagnóstico Multicredores, Rateio & Rito Lei 14.181/2021")
+st.title("⚖️ Diagnóstico Multicredores & Rito da Lei do Superendividamento")
 st.markdown(
-    "Consolidação de **cartões e empréstimos pessoais** com **OCR híbrido**, "
-    "**rateio proporcional**, **guia do rito da Lei do Superendividamento** e **minuta jurídica automática**."
+    "Consolidação de faturas com **OCR híbrido**, **blindagem do mínimo existencial**, **rateio proporcional (pro-rata)** "
+    "e **roteiro prático + minuta inicial (Lei nº 14.181/2021)**."
 )
 
 with st.sidebar:
@@ -411,63 +304,32 @@ with st.sidebar:
     saude_transporte = st.number_input("Saúde, Remédios e Transporte (R$)", min_value=0.0, value=500.0, step=20.0)
     reserva_dia_a_dia = st.number_input("Margem Livre para Dia a Dia / Imprevistos (R$)", min_value=0.0, value=400.0, step=50.0)
 
-    custos_fixos_basicos = moradia + alimentacao + contas_basicas + saude_transporte
-    total_essencial = custos_fixos_basicos + reserva_dia_a_dia
+    despesas_dict = {
+        "moradia": moradia,
+        "alimentacao": alimentacao,
+        "contas_basicas": contas_basicas,
+        "saude_transporte": saude_transporte,
+        "reserva_dia_a_dia": reserva_dia_a_dia,
+    }
+
+    total_essencial = sum(despesas_dict.values())
     custo_protegido = max(total_essencial, MINIMO_EXISTENCIAL_LEGAL)
     capacidade_pagamento = max(0.0, renda_liquida - custo_protegido)
 
     st.divider()
-    st.metric("Custo de Subsistência Protegido", f"R$ {custo_protegido:,.2f}")
+    st.metric("Custo de Subsistência Protegido", formatar_moeda_br(custo_protegido))
     st.metric(
         "Capacidade Real de Pagamento (CRP)",
-        f"R$ {capacidade_pagamento:,.2f}/mês",
+        f"{formatar_moeda_br(capacidade_pagamento)}/mês",
         delta=f"{(capacidade_pagamento/renda_liquida*100):.1f}% da renda" if renda_liquida > 0 else "0%"
     )
 
-# ================= GRÁFICO 1: DIVISÃO DA RENDA MENSAL =================
-st.header("1. Painel Visual de Comprometimento da Renda")
-col_graf_renda, col_resumo_renda = st.columns([2, 1])
-
-with col_graf_renda:
-    st.subheader("Divisão da Renda Líquida Mensal (Essenciais vs. CRP)")
-    df_renda_chart = pd.DataFrame({
-        "Categoria": [
-            "1. Custos Fixos Essenciais",
-            "2. Margem Livre (Dia a Dia)",
-            "3. Capacidade Real de Pagamento (CRP)"
-        ],
-        "Valor (R$)": [
-            float(custos_fixos_basicos),
-            float(reserva_dia_a_dia),
-            float(capacidade_pagamento)
-        ]
-    }).set_index("Categoria")
-
-    st.bar_chart(df_renda_chart, horizontal=True, color="#1f77b4")
-
-with col_resumo_renda:
-    st.subheader("Proporção Orçamentária")
-    if renda_liquida > 0:
-        pct_essencial = min(1.0, custo_protegido / renda_liquida)
-        pct_crp = min(1.0, capacidade_pagamento / renda_liquida)
-        st.write(f"**Subsistência Protegida:** {pct_essencial*100:.1f}% (R$ {custo_protegido:,.2f})")
-        st.progress(pct_essencial)
-        st.write(f"**Margem para Credores (CRP):** {pct_crp*100:.1f}% (R$ {capacidade_pagamento:,.2f})")
-        st.progress(pct_crp)
-        if capacidade_pagamento <= 0:
-            st.error("Renda 100% comprometida com subsistência.")
-    else:
-        st.info("Informe a renda líquida na barra lateral.")
-
-st.divider()
-
-# ================= SEÇÃO 2: UPLOAD DE CARTÕES E OUTRAS DÍVIDAS =================
-st.header("2. Levantamento Global de Dívidas de Consumo")
-
+# Área Principal: Upload Múltiplo
+st.header("2. Upload das Faturas (Múltiplos Bancos)")
 col_up, col_opt = st.columns([3, 1])
 with col_up:
     arquivos = st.file_uploader(
-        "A) Upload de Faturas de Cartão (PDF nativo, PDF escaneado, Print PNG/JPG ou CSV)",
+        "Selecione uma ou várias faturas simultaneamente (PDF nativo, PDF escaneado, Print PNG/JPG ou CSV)",
         type=["pdf", "csv", "png", "jpg", "jpeg"],
         accept_multiple_files=True
     )
@@ -476,10 +338,10 @@ with col_opt:
     st.write("")
     forcar_ocr = st.checkbox("Forçar leitura via OCR", help="Marque se algum PDF tiver fontes ilegíveis na extração padrão.")
 
-registros_faturas = []
-auditoria_textos = {}
-
 if arquivos:
+    registros_faturas = []
+    auditoria_textos = {}
+
     for arq in arquivos:
         bytes_data = arq.read()
         nome_arq = arq.name.lower()
@@ -493,8 +355,117 @@ if arquivos:
 
             registros_faturas.append({
                 "Banco / Credor": dados["banco"],
-                "Modalidade": "Cartão de Crédito",
-                "Origem": dados["arquivo"],
-                "Saldo Vencido / Atual (R$)": float(dados["valor_total"]),
-                "Saldo Vincendo / Parcelado (R$)": float(dados["saldo_parcelado_futuro"]),
-                "Taxa Juros (% a.m.)": float(dados["taxa_juros_mensal"]),
+                "Arquivo": dados["arquivo"],
+                "Leitura": dados["metodo_extracao"],
+                "Fatura Atual (R$)": float(dados["valor_total"]),
+                "Parcelas Futuras (R$)": float(dados["saldo_parcelado_futuro"]),
+                "Juros Rotativo (% a.m.)": float(dados["taxa_juros_mensal"]),
+            })
+            auditoria_textos[arq.name] = dados["texto_bruto"]
+        except Exception as e:
+            st.error(f"Erro ao ler **{arq.name}**: {e}")
+
+    if registros_faturas:
+        st.success(f"**{len(registros_faturas)} fatura(s)** carregada(s). Confira ou edite os valores na tabela abaixo:")
+
+        st.subheader("3. Quadro Consolidado de Credores (Editável)")
+        df_base = pd.DataFrame(registros_faturas)
+
+        df_editado = st.data_editor(
+            df_base,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Banco / Credor": st.column_config.TextColumn("Banco / Credor", required=True),
+                "Arquivo": st.column_config.TextColumn("Arquivo", disabled=True),
+                "Leitura": st.column_config.TextColumn("Método", disabled=True),
+                "Fatura Atual (R$)": st.column_config.NumberColumn("Fatura Atual (R$)", min_value=0.0, step=50.0, format="R$ %.2f"),
+                "Parcelas Futuras (R$)": st.column_config.NumberColumn("Parcelas Futuras (R$)", min_value=0.0, step=50.0, format="R$ %.2f"),
+                "Juros Rotativo (% a.m.)": st.column_config.NumberColumn("Rotativo (% a.m.)", min_value=0.0, step=0.5, format="%.2f%%"),
+            }
+        )
+
+        df_credores = (
+            df_editado
+            .groupby("Banco / Credor", as_index=False)
+            .agg({
+                "Fatura Atual (R$)": "sum",
+                "Parcelas Futuras (R$)": "sum",
+                "Juros Rotativo (% a.m.)": "mean"
+            })
+        )
+        df_credores["Dívida Total (R$)"] = df_credores["Fatura Atual (R$)"] + df_credores["Parcelas Futuras (R$)"]
+
+        total_faturas_atuais = df_credores["Fatura Atual (R$)"].sum()
+        total_parcelado_futuro = df_credores["Parcelas Futuras (R$)"].sum()
+        passivo_global = df_credores["Dívida Total (R$)"].sum()
+
+        if passivo_global > 0:
+            df_credores["Peso na Dívida (%)"] = (df_credores["Dívida Total (R$)"] / passivo_global) * 100.0
+            df_credores["Teto Mensal Rateado (R$)"] = (df_credores["Dívida Total (R$)"] / passivo_global) * capacidade_pagamento
+        else:
+            df_credores["Peso na Dívida (%)"] = 0.0
+            df_credores["Teto Mensal Rateado (R$)"] = 0.0
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Credores Consolidados", f"{len(df_credores)} banco(s)")
+        m2.metric("Soma das Faturas Atuais", formatar_moeda_br(total_faturas_atuais))
+        m3.metric("Parcelas Futuras Totais", formatar_moeda_br(total_parcelado_futuro))
+        m4.metric("Passivo Global Consolidado", formatar_moeda_br(passivo_global))
+
+        st.divider()
+        st.header("4. Plano de Rateio & Rito Jurídico-Administrativo")
+
+        df_exibicao_rateio = df_credores[[
+            "Banco / Credor",
+            "Fatura Atual (R$)",
+            "Parcelas Futuras (R$)",
+            "Dívida Total (R$)",
+            "Peso na Dívida (%)",
+            "Teto Mensal Rateado (R$)"
+        ]].sort_values(by="Dívida Total (R$)", ascending=False)
+
+        st.dataframe(
+            df_exibicao_rateio.style.format({
+                "Fatura Atual (R$)": "R$ {:,.2f}",
+                "Parcelas Futuras (R$)": "R$ {:,.2f}",
+                "Dívida Total (R$)": "R$ {:,.2f}",
+                "Peso na Dívida (%)": "{:.2f}%",
+                "Teto Mensal Rateado (R$)": "R$ {:,.2f}",
+            }),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.divider()
+        tab1, tab2, tab3, tab4 = st.tabs([
+            "Opção A: Plano Global (Até 60x)",
+            "Opção B: Acordo Extrajudicial",
+            "Opção C: Reserva & Deságio",
+            "⚖️ Opção D: Rito Lei 14.181/2021, Procon & Petição"
+        ])
+
+        with tab1:
+            st.subheader("Simulação Matemática do Plano Global (Art. 104-A do CDC)")
+            if capacidade_pagamento <= 0:
+                st.error("🚨 Capacidade Real de Pagamento zerada. Utilize a Opção D para requerer carência inicial de 180 dias.")
+            else:
+                prazo_global = st.slider("Prazo do Plano Global (meses - teto legal de 60x)", 12, 60, 60, 6)
+                juros_plano = st.slider("Correção/Juros remuneratórios propostos (% a.m.)", 0.0, 1.5, 0.5, 0.1)
+
+                df_plano = df_exibicao_rateio.copy()
+                df_plano["Parcela Proposta (R$)"] = df_plano["Dívida Total (R$)"].apply(
+                    lambda d: calcular_parcela_price(d, juros_plano, prazo_global)
+                )
+                soma_parcelas_propostas = df_plano["Parcela Proposta (R$)"].sum()
+
+                if soma_parcelas_propostas <= capacidade_pagamento:
+                    st.success(f"✅ **Plano Viável:** Soma das parcelas em {prazo_global}x = **{formatar_moeda_br(soma_parcelas_propostas)}/mês** (dentro da CRP).")
+                else:
+                    st.warning(
+                        f"⚠️ **Necessidade de Deságio no Principal:** Em {prazo_global}x, as parcelas somam **{formatar_moeda_br(soma_parcelas_propostas)}/mês**, "
+                        f"superando a CRP de **{formatar_moeda_br(capacidade_pagamento)}**. Na audiência, trava-se no Teto Mensal Rateado."
+                    )
+
+                st.dataframe(
+                    df_plano[["Banco / Credor", "Dívida Total (R$)", "Peso na Dív
