@@ -8,19 +8,16 @@ from datetime import datetime
 import re
 import io
 
-# Configuração da página
 st.set_page_config(
     page_title="Analisador Multicredores & Rito Lei 14.181/2021",
     page_icon="⚖️",
     layout="wide"
 )
 
-# Piso legal de referência (Decreto 11.567/2023 - Mínimo Existencial)
 MINIMO_EXISTENCIAL_LEGAL = 600.00
 
 
 def detectar_banco(texto: str, nome_arquivo: str) -> str:
-    """Identifica automaticamente o banco emissor a partir do texto da fatura ou nome do arquivo."""
     base_busca = (texto[:2500] + " " + nome_arquivo).lower()
     bancos = [
         ("Nubank (Nu Pagamentos S.A.)", r"nubank|nu\s*pagamentos"),
@@ -45,14 +42,12 @@ def detectar_banco(texto: str, nome_arquivo: str) -> str:
 
 
 def preprocessar_imagem_ocr(imagem: Image.Image) -> Image.Image:
-    """Melhora contraste e converte para escala de cinza para aumentar a precisão do OCR."""
     img_cinza = ImageOps.grayscale(imagem)
     enhancer = ImageEnhance.Contrast(img_cinza)
     return enhancer.enhance(2.0)
 
 
 def executar_ocr_pdf(arquivo_bytes: bytes, nome_arquivo: str) -> str:
-    """Converte páginas do PDF em imagens (300 DPI) e aplica Tesseract OCR em português."""
     texto_ocr = ""
     imagens = convert_from_bytes(arquivo_bytes, dpi=300)
     barra = st.progress(0, text=f"Executando OCR em {nome_arquivo}...")
@@ -69,7 +64,6 @@ def executar_ocr_pdf(arquivo_bytes: bytes, nome_arquivo: str) -> str:
 
 
 def interpretar_texto_fatura(texto_completo: str, metodo_extracao: str, nome_arquivo: str) -> dict:
-    """Aplica Regex financeiro sobre o texto extraído e identifica o banco."""
     texto_limpo = re.sub(r'(\d), (\d{2})', r'\1,\2', texto_completo)
     banco_identificado = detectar_banco(texto_limpo, nome_arquivo)
 
@@ -130,7 +124,6 @@ def interpretar_texto_fatura(texto_completo: str, metodo_extracao: str, nome_arq
 
 
 def extrair_dados_pdf(arquivo_bytes: bytes, nome_arquivo: str, forcar_ocr: bool = False) -> dict:
-    """Extração híbrida: tenta texto nativo e aciona OCR automaticamente se necessário."""
     texto_nativo = ""
     if not forcar_ocr:
         with pdfplumber.open(io.BytesIO(arquivo_bytes)) as pdf:
@@ -148,7 +141,6 @@ def extrair_dados_pdf(arquivo_bytes: bytes, nome_arquivo: str, forcar_ocr: bool 
 
 
 def extrair_dados_imagem(arquivo_bytes: bytes, nome_arquivo: str) -> dict:
-    """Processa capturas de tela ou fotos de faturas."""
     img = Image.open(io.BytesIO(arquivo_bytes))
     img_tratada = preprocessar_imagem_ocr(img)
     texto_ocr = pytesseract.image_to_string(img_tratada, lang="por", config="--psm 6")
@@ -156,7 +148,6 @@ def extrair_dados_imagem(arquivo_bytes: bytes, nome_arquivo: str) -> dict:
 
 
 def extrair_dados_csv(arquivo_bytes: bytes, nome_arquivo: str) -> dict:
-    """Lê faturas exportadas em CSV."""
     df = pd.read_csv(io.BytesIO(arquivo_bytes))
     df.columns = [c.lower().strip() for c in df.columns]
 
@@ -187,7 +178,6 @@ def extrair_dados_csv(arquivo_bytes: bytes, nome_arquivo: str) -> dict:
 
 
 def calcular_parcela_price(principal: float, taxa_mensal_pct: float, meses: int) -> float:
-    """Calcula prestação fixa pela Tabela Price."""
     if principal <= 0:
         return 0.0
     if taxa_mensal_pct == 0:
@@ -213,14 +203,14 @@ def gerar_minuta_peticao(
     prazo_meses: int,
     carencia_dias: int
 ) -> str:
-    """Gera a minuta completa da Petição Inicial de Repactuação de Dívidas (Art. 104-A do CDC)."""
     lista_reus = "\n".join([f"   - {row['Banco / Credor']}" for _, row in df_rateio.iterrows()])
     
     linhas_tabela_credores = ""
     for _, row in df_rateio.iterrows():
         linhas_tabela_credores += (
             f"   * {row['Banco / Credor']}: Passivo de {formatar_moeda_br(row['Dívida Total (R$)'])} "
-            f"({row['Peso na Dívida (%)']:.2f}% do total) -> Parcela Mensal Proposta: {formatar_moeda_br(row['Teto Mensal Rateado (R$)'])}\n"
+            f"({row['Peso na Dívida (%)']:.2f}% do total) -> Parcela Mensal Proposta: "
+            f"{formatar_moeda_br(row['Teto Mensal Rateado (R$)'])}\n"
         )
 
     data_hoje = datetime.now().strftime("%d/%m/%Y")
@@ -324,7 +314,6 @@ with st.sidebar:
         delta=f"{(capacidade_pagamento/renda_liquida*100):.1f}% da renda" if renda_liquida > 0 else "0%"
     )
 
-# Área Principal: Upload Múltiplo
 st.header("2. Upload das Faturas (Múltiplos Bancos)")
 col_up, col_opt = st.columns([3, 1])
 with col_up:
@@ -379,9 +368,15 @@ if arquivos:
                 "Banco / Credor": st.column_config.TextColumn("Banco / Credor", required=True),
                 "Arquivo": st.column_config.TextColumn("Arquivo", disabled=True),
                 "Leitura": st.column_config.TextColumn("Método", disabled=True),
-                "Fatura Atual (R$)": st.column_config.NumberColumn("Fatura Atual (R$)", min_value=0.0, step=50.0, format="R$ %.2f"),
-                "Parcelas Futuras (R$)": st.column_config.NumberColumn("Parcelas Futuras (R$)", min_value=0.0, step=50.0, format="R$ %.2f"),
-                "Juros Rotativo (% a.m.)": st.column_config.NumberColumn("Rotativo (% a.m.)", min_value=0.0, step=0.5, format="%.2f%%"),
+                "Fatura Atual (R$)": st.column_config.NumberColumn(
+                    "Fatura Atual (R$)", min_value=0.0, step=50.0, format="R$ %.2f"
+                ),
+                "Parcelas Futuras (R$)": st.column_config.NumberColumn(
+                    "Parcelas Futuras (R$)", min_value=0.0, step=50.0, format="R$ %.2f"
+                ),
+                "Juros Rotativo (% a.m.)": st.column_config.NumberColumn(
+                    "Rotativo (% a.m.)", min_value=0.0, step=0.5, format="%.2f%%"
+                ),
             }
         )
 
@@ -402,7 +397,9 @@ if arquivos:
 
         if passivo_global > 0:
             df_credores["Peso na Dívida (%)"] = (df_credores["Dívida Total (R$)"] / passivo_global) * 100.0
-            df_credores["Teto Mensal Rateado (R$)"] = (df_credores["Dívida Total (R$)"] / passivo_global) * capacidade_pagamento
+            df_credores["Teto Mensal Rateado (R$)"] = (
+                (df_credores["Dívida Total (R$)"] / passivo_global) * capacidade_pagamento
+            )
         else:
             df_credores["Peso na Dívida (%)"] = 0.0
             df_credores["Teto Mensal Rateado (R$)"] = 0.0
@@ -416,14 +413,15 @@ if arquivos:
         st.divider()
         st.header("4. Plano de Rateio & Rito Jurídico-Administrativo")
 
-        df_exibicao_rateio = df_credores[[
+        colunas_rateio = [
             "Banco / Credor",
             "Fatura Atual (R$)",
             "Parcelas Futuras (R$)",
             "Dívida Total (R$)",
             "Peso na Dívida (%)",
             "Teto Mensal Rateado (R$)"
-        ]].sort_values(by="Dívida Total (R$)", ascending=False)
+        ]
+        df_exibicao_rateio = df_credores[colunas_rateio].sort_values(by="Dívida Total (R$)", ascending=False)
 
         st.dataframe(
             df_exibicao_rateio.style.format({
@@ -460,12 +458,70 @@ if arquivos:
                 soma_parcelas_propostas = df_plano["Parcela Proposta (R$)"].sum()
 
                 if soma_parcelas_propostas <= capacidade_pagamento:
-                    st.success(f"✅ **Plano Viável:** Soma das parcelas em {prazo_global}x = **{formatar_moeda_br(soma_parcelas_propostas)}/mês** (dentro da CRP).")
+                    st.success(
+                        f"✅ **Plano Viável:** Soma das parcelas em {prazo_global}x = "
+                        f"**{formatar_moeda_br(soma_parcelas_propostas)}/mês** (dentro da CRP)."
+                    )
                 else:
                     st.warning(
-                        f"⚠️ **Necessidade de Deságio no Principal:** Em {prazo_global}x, as parcelas somam **{formatar_moeda_br(soma_parcelas_propostas)}/mês**, "
-                        f"superando a CRP de **{formatar_moeda_br(capacidade_pagamento)}**. Na audiência, trava-se no Teto Mensal Rateado."
+                        f"⚠️ **Necessidade de Deságio no Principal:** Em {prazo_global}x, as parcelas somam "
+                        f"**{formatar_moeda_br(soma_parcelas_propostas)}/mês**, superando a CRP de "
+                        f"**{formatar_moeda_br(capacidade_pagamento)}**. Na audiência, trava-se no Teto Mensal Rateado."
                     )
 
+                colunas_plano = [
+                    "Banco / Credor",
+                    "Dívida Total (R$)",
+                    "Peso na Dívida (%)",
+                    "Teto Mensal Rateado (R$)",
+                    "Parcela Proposta (R$)"
+                ]
                 st.dataframe(
-                    df_plano[["Banco / Credor", "Dívida Total (R$)", "Peso na Dív
+                    df_plano[colunas_plano].style.format({
+                        "Dívida Total (R$)": "R$ {:,.2f}",
+                        "Peso na Dívida (%)": "{:.2f}%",
+                        "Teto Mensal Rateado (R$)": "R$ {:,.2f}",
+                        "Parcela Proposta (R$)": "R$ {:,.2f}",
+                    }),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+        with tab2:
+            st.subheader("Simulação de Acordo Parcelado Direto com os Bancos")
+            if capacidade_pagamento <= 0:
+                st.error("Sem margem mensal disponível para parcelamento imediato.")
+            else:
+                taxa_extrajudicial = st.slider("Taxa média oferecida pelos bancos (% a.m.)", 1.5, 8.0, 3.0, 0.1)
+                prazo_encontrado = None
+                for m in range(6, 49):
+                    soma_m = sum(
+                        calcular_parcela_price(d, taxa_extrajudicial, m)
+                        for d in df_credores["Dívida Total (R$)"]
+                    )
+                    if soma_m <= capacidade_pagamento:
+                        prazo_encontrado = (m, soma_m)
+                        break
+
+                if prazo_encontrado:
+                    st.success(
+                        f"Viável em **{prazo_encontrado[0]} parcelas**, totalizando "
+                        f"**{formatar_moeda_br(prazo_encontrado[1])}/mês**."
+                    )
+                else:
+                    st.error("Nenhum prazo até 48 meses cabe na CRP a essa taxa. Recomenda-se o rito da Opção D.")
+
+        with tab3:
+            st.subheader("Estratégia de Acúmulo de Reserva e Liquidação à Vista")
+            if capacidade_pagamento <= 0:
+                st.error("Sem margem mensal disponível para formação de reserva no momento.")
+            else:
+                desconto_meta = st.slider("Meta de desconto para quitação à vista (Haircut %)", 40, 85, 70, 5)
+                colunas_desagio = ["Banco / Credor", "Dívida Total (R$)", "Teto Mensal Rateado (R$)"]
+                df_desagio = df_exibicao_rateio[colunas_desagio].copy()
+                df_desagio["Alvo para Acordo à Vista (R$)"] = (
+                    df_desagio["Dívida Total (R$)"] * (1 - desconto_meta / 100.0)
+                )
+                df_desagio["Meses de Poupança (Pro-Rata)"] = (
+                    df_desagio["Alvo para Acordo à Vista (R$)"] / df_desagio["Teto Mensal Rateado (R$)"]
+                ).apply(lambda x: int(x) + 1 if x > 0 else 0)
