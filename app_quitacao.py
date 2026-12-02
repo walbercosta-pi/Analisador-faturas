@@ -186,6 +186,59 @@ def calcular_parcela_price(principal: float, taxa_mensal_pct: float, meses: int)
     return principal * (i * (1 + i)**meses) / ((1 + i)**meses - 1)
 
 
+def obter_aliquota_ir(meses: int) -> float:
+    """Retorna a alíquota da tabela regressiva de IR para Renda Fixa conforme o prazo em meses."""
+    dias = meses * 30
+    if dias <= 180:
+        return 0.225
+    elif dias <= 360:
+        return 0.200
+    elif dias <= 720:
+        return 0.175
+    else:
+        return 0.150
+
+
+def simular_acumulo_investimento(aporte_mensal: float, taxa_anual_pct: float, meses: int, isento_ir: bool = False) -> dict:
+    """Calcula saldo acumulado, juros brutos, IR descontado e saldo líquido final."""
+    if aporte_mensal <= 0 or meses <= 0:
+        return {"total_aportado": 0.0, "juros_liquidos": 0.0, "saldo_liquido": 0.0, "taxa_mensal_liq": 0.0}
+
+    taxa_mensal_bruta = (1 + taxa_anual_pct / 100.0)**(1 / 12.0) - 1.0
+    if taxa_mensal_bruta > 0:
+        saldo_bruto = aporte_mensal * (((1 + taxa_mensal_bruta)**meses - 1) / taxa_mensal_bruta)
+    else:
+        saldo_bruto = aporte_mensal * meses
+
+    total_aportado = aporte_mensal * meses
+    rendimento_bruto = max(0.0, saldo_bruto - total_aportado)
+
+    aliquota_ir = 0.0 if isento_ir else obter_aliquota_ir(meses)
+    imposto = rendimento_bruto * aliquota_ir
+    juros_liquidos = rendimento_bruto - imposto
+    saldo_liquido = total_aportado + juros_liquidos
+    taxa_mensal_liq = taxa_mensal_bruta * (1 - aliquota_ir) * 100.0
+
+    return {
+        "total_aportado": total_aportado,
+        "juros_liquidos": juros_liquidos,
+        "saldo_liquido": saldo_liquido,
+        "taxa_mensal_liq": taxa_mensal_liq,
+        "aliquota_ir_pct": aliquota_ir * 100.0
+    }
+
+
+def calcular_meses_para_meta(aporte_mensal: float, meta_valor: float, taxa_anual_pct: float, isento_ir: bool = False) -> int:
+    """Encontra exatamente em quantos meses o saldo líquido atinge a meta de quitação."""
+    if aporte_mensal <= 0 or meta_valor <= 0:
+        return 0
+    for m in range(1, 121):
+        res = simular_acumulo_investimento(aporte_mensal, taxa_anual_pct, m, isento_ir)
+        if res["saldo_liquido"] >= meta_valor:
+            return m
+    return 120
+
+
 def formatar_moeda_br(valor: float) -> str:
     if pd.isna(valor):
         valor = 0.0
@@ -443,7 +496,7 @@ if arquivos:
         tab1, tab2, tab3, tab4 = st.tabs([
             "Opção A: Plano Global (Até 60x)",
             "Opção B: Acordo Extrajudicial",
-            "Opção C: Reserva & Deságio",
+            "💰 Opção C: Reserva, Investimentos & Deságio",
             "⚖️ Opção D: Rito Lei 14.181/2021, Procon & Petição"
         ])
 
@@ -516,36 +569,128 @@ if arquivos:
                     st.error("Nenhum prazo até 48 meses cabe na CRP a essa taxa. Recomenda-se o rito da Opção D.")
 
         with tab3:
-            st.subheader("Estratégia de Acúmulo de Reserva e Liquidação à Vista")
+            st.subheader("💰 Estratégia de Reserva Inteligente, Rendimentos Líquidos & Quitação à Vista")
             if capacidade_pagamento <= 0:
                 st.error("Sem margem mensal disponível para formação de reserva no momento.")
             else:
-                desconto_meta = st.slider("Meta de desconto para quitação à vista (Haircut %)", 40, 85, 70, 5)
+                c_inv1, c_inv2 = st.columns(2)
+                with c_inv1:
+                    desconto_meta = st.slider(
+                        "Meta de desconto para quitação à vista (Haircut %)", 40, 85, 70, 5, key="slider_desagio_c"
+                    )
+                with c_inv2:
+                    taxa_selic_anual = st.slider(
+                        "Taxa Selic / CDI Anual Estimada (% a.a.)", 8.0, 16.0, 12.25, 0.25, key="slider_selic_c"
+                    )
+
+                total_alvo_acordo = passivo_global * (1 - desconto_meta / 100.0)
+                meses_sem_juros = int(total_alvo_acordo / capacidade_pagamento) + 1 if total_alvo_acordo > 0 else 0
+
+                # Definição das 5 opções de investimento adequadas para reserva de quitação
+                opcoes_investimento = [
+                    {
+                        "Modalidade": "1. CDB Promocional (105% CDI - Liquidez Diária)",
+                        "Taxa Anual (%)": taxa_selic_anual * 1.05,
+                        "Isento IR": False,
+                        "Liquidez & Risco": "Resgate D+0 | FGC até R$ 250 mil (bancos médios sólidos)"
+                    },
+                    {
+                        "Modalidade": "2. Tesouro Selic (LFT - Governo Federal)",
+                        "Taxa Anual (%)": max(0.0, taxa_selic_anual - 0.10),
+                        "Isento IR": False,
+                        "Liquidez & Risco": "Resgate D+1 | Risco Soberano (mais seguro do país)"
+                    },
+                    {
+                        "Modalidade": "3. CDB Bancão / Conta Remunerada (100% CDI)",
+                        "Taxa Anual (%)": taxa_selic_anual * 1.00,
+                        "Isento IR": False,
+                        "Liquidez & Risco": "Resgate D+0 | FGC até R$ 250 mil (alta liquidez)"
+                    },
+                    {
+                        "Modalidade": "4. LCI / LCA Pós-Fixada (90% CDI - Isenta de IR)",
+                        "Taxa Anual (%)": taxa_selic_anual * 0.90,
+                        "Isento IR": True,
+                        "Liquidez & Risco": "Carência mínima (9 a 12 meses) | Isenta de IR + FGC"
+                    },
+                    {
+                        "Modalidade": "5. Caderneta de Poupança (Referência / Baseline)",
+                        "Taxa Anual (%)": 6.17 + 1.5,
+                        "Isento IR": True,
+                        "Liquidez & Risco": "Resgate D+0 | Perde apenas no aniversário mensal"
+                    },
+                ]
+
+                linhas_sim_inv = []
+                for op in opcoes_investimento:
+                    meses_atingir = calcular_meses_para_meta(
+                        capacidade_pagamento, total_alvo_acordo, op["Taxa Anual (%)"], op["Isento IR"]
+                    )
+                    sim_no_prazo = simular_acumulo_investimento(
+                        capacidade_pagamento, op["Taxa Anual (%)"], meses_atingir, op["Isento IR"]
+                    )
+                    linhas_sim_inv.append({
+                        "Opção de Investimento": op["Modalidade"],
+                        "Rentab. Bruta (% a.a.)": op["Taxa Anual (%)"],
+                        "Rend. Líquido (% a.m.)": sim_no_prazo["taxa_mensal_liq"],
+                        "Prazo p/ Meta": f"{meses_atingir} meses" if meses_atingir < 120 else "+120 meses",
+                        "Total Sai do Bolso": sim_no_prazo["total_aportado"],
+                        "Juros Líquidos Ganhos": sim_no_prazo["juros_liquidos"],
+                        "Saldo Final Líquido": sim_no_prazo["saldo_liquido"],
+                        "Liquidez e Garantia": op["Liquidez & Risco"]
+                    })
+
+                df_investimentos = pd.DataFrame(linhas_sim_inv)
+                melhor_opcao = df_investimentos.iloc[0]
+
+                st.success(
+                    f"🎯 **Meta Global de Quitação ({desconto_meta}% de deságio):** **{formatar_moeda_br(total_alvo_acordo)}** "
+                    f"(economia de **{formatar_moeda_br(passivo_global - total_alvo_acordo)}** sobre a dívida total). "
+                    f"Aportando **{formatar_moeda_br(capacidade_pagamento)}/mês** no **CDB 105% CDI** ou **Tesouro Selic**, "
+                    f"você atinge o valor em **{melhor_opcao['Prazo p/ Meta']}** (contra {meses_sem_juros} meses sem investir), "
+                    f"com **{formatar_moeda_br(melhor_opcao['Juros Líquidos Ganhos'])}** pagos pelos próprios juros!"
+                )
+
+                st.markdown("#### 📊 Comparativo de Rendimentos Líquidos (Já Descontado Imposto de Renda)")
+                st.dataframe(
+                    df_investimentos.style.format({
+                        "Rentab. Bruta (% a.a.)": "{:.2f}%",
+                        "Rend. Líquido (% a.m.)": "{:.2f}%",
+                        "Total Sai do Bolso": "R$ {:,.2f}",
+                        "Juros Líquidos Ganhos": "R$ {:,.2f}",
+                        "Saldo Final Líquido": "R$ {:,.2f}",
+                    }),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.warning(
+                    "🛡️ **Regra de Blindagem Patrimonial (Obrigatória):** Nunca acumule a reserva de quitação em conta corrente, "
+                    "poupança ou CDB de um banco para o qual você esteja devendo — os contratos bancários autorizam o débito automático "
+                    "e a compensação unilateral do saldo. Abra conta em **instituição financeira neutra** (sem dívidas) ou invista direto no **Tesouro Selic**."
+                )
+
+                st.markdown("#### 📋 Cronograma Individual por Credor (Rateio Pro-Rata)")
                 colunas_desagio = ["Banco / Credor", "Dívida Total (R$)", "Teto Mensal Rateado (R$)"]
                 df_desagio = df_exibicao_rateio[colunas_desagio].copy()
                 df_desagio["Alvo para Acordo à Vista (R$)"] = (
                     df_desagio["Dívida Total (R$)"] * (1 - desconto_meta / 100.0)
                 )
-                df_desagio["Meses de Poupança (Pro-Rata)"] = df_desagio.apply(
-                    lambda r: int(r["Alvo para Acordo à Vista (R$)"] / r["Teto Mensal Rateado (R$)"]) + 1
-                    if r["Teto Mensal Rateado (R$)"] > 0 else 0,
+                df_desagio["Meses Estimados (c/ 100% CDI)"] = df_desagio.apply(
+                    lambda r: calcular_meses_para_meta(
+                        r["Teto Mensal Rateado (R$)"],
+                        r["Alvo para Acordo à Vista (R$)"],
+                        taxa_selic_anual,
+                        False
+                    ),
                     axis=1
                 )
 
-                total_alvo_acordo = df_desagio["Alvo para Acordo à Vista (R$)"].sum()
-                meses_totais_reserva = int(total_alvo_acordo / capacidade_pagamento) + 1
-
-                st.info(
-                    f"Poupando **{formatar_moeda_br(capacidade_pagamento)}/mês**, acumula-se "
-                    f"**{formatar_moeda_br(total_alvo_acordo)}** em **{meses_totais_reserva} meses** "
-                    f"para quitar todos os credores com {desconto_meta}% de desconto."
-                )
                 st.dataframe(
                     df_desagio.style.format({
                         "Dívida Total (R$)": "R$ {:,.2f}",
                         "Teto Mensal Rateado (R$)": "R$ {:,.2f}",
                         "Alvo para Acordo à Vista (R$)": "R$ {:,.2f}",
-                        "Meses de Poupança (Pro-Rata)": "{} meses"
+                        "Meses Estimados (c/ 100% CDI)": "{} meses"
                     }),
                     use_container_width=True,
                     hide_index=True
