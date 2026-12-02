@@ -6,6 +6,7 @@ from pdf2image import convert_from_bytes
 from PIL import Image, ImageOps, ImageEnhance
 import re
 import io
+from datetime import datetime
 
 # Configuração da página
 st.set_page_config(
@@ -195,11 +196,87 @@ def calcular_parcela_price(principal: float, taxa_mensal_pct: float, meses: int)
     return principal * (i * (1 + i)**meses) / ((1 + i)**meses - 1)
 
 
+def gerar_planejamento_saudavel_texto(
+    renda: float,
+    custo_essencial: float,
+    reserva_dia_a_dia: float,
+    crp: float,
+    passivo_total: float
+) -> str:
+    """Gera protocolo personalizado de saúde financeira baseado em Economia Comportamental e BCB/OCDE."""
+    data_hoje = datetime.now().strftime("%d/%m/%Y")
+    teto_semanal_dia_a_dia = reserva_dia_a_dia / 4.33 if reserva_dia_a_dia > 0 else 0.0
+    reserva_emergencia_3m = custo_essencial * 3
+    reserva_emergencia_6m = custo_essencial * 6
+    aporte_pos_quitacao = crp * 0.60
+    lazer_pos_quitacao = crp * 0.40
+    meses_colchao_3m = int(reserva_emergencia_3m / aporte_pos_quitacao) + 1 if aporte_pos_quitacao > 0 else 0
+
+    return f"""================================================================================
+PROTOCOLO DE SANEAMENTO E PLANEJAMENTO FINANCEIRO SAUDÁVEL
+Data de Emissão: {data_hoje}
+Embasamento: Economia Comportamental (Thaler/Sunstein), Diretrizes BCB/OCDE e Lei 14.181/2021
+================================================================================
+
+1. DIAGNÓSTICO DE EQUILÍBRIO ORÇAMENTÁRIO
+--------------------------------------------------------------------------------
+• Renda Líquida Mensal Base:              R$ {renda:,.2f}
+• Custo de Subsistência Protegido:       R$ {custo_essencial:,.2f} ({(custo_essencial/renda*100 if renda>0 else 0):.1f}% da renda)
+• Margem Livre para o Dia a Dia:         R$ {reserva_dia_a_dia:,.2f}/mês (Teto semanal: R$ {teto_semanal_dia_a_dia:,.2f})
+• Capacidade Real de Pagamento (CRP):    R$ {crp:,.2f}/mês ({(crp/renda*100 if renda>0 else 0):.1f}% da renda)
+• Passivo Total Consolidado Mapeado:     R$ {passivo_total:,.2f}
+
+2. OS 4 PILARES CIENTÍFICOS PARA EVITAR REINCIDÊNCIA EM DÍVIDAS
+--------------------------------------------------------------------------------
+
+PILAR 1: CONTABILIDADE MENTAL E SEGREGAÇÃO DE CONTAS (Mental Accounting - R. Thaler)
+Estudos demonstram que misturar dinheiro de contas fixas com dinheiro de gastos diários gera
+a "ilusão de saldo disponível". Separe o dinheiro no dia em que o salário cair em 3 ambientes:
+  [Conta A - Custos Fixos Intocáveis]: Transfira R$ {(custo_essencial - reserva_dia_a_dia):,.2f} imediatamente para
+    pagar moradia, alimentação básica, água/luz e saúde. Nunca use cartão de débito dessa conta.
+  [Conta B - Fluxo Semanal do Dia a Dia]: Transfira R$ {teto_semanal_dia_a_dia:,.2f} toda segunda-feira.
+    Trabalhar com orçamento semanal reduz a exaustão cognitiva e evita que o dinheiro acabe no dia 15.
+  [Conta C - Blindagem de Acordos / Reserva]: Transfira R$ {crp:,.2f} no dia do pagamento para honrar
+    exclusivamente o plano de quitação (ou formar reserva para acordo à vista).
+
+PILAR 2: ARQUITETURA DE ESCOLHA E PRÉ-COMPROMETIMENTO (Save More Tomorrow)
+A força de vontade humana é um recurso finito e falha sob estresse financeiro. Substitua decisões
+diárias por regras automáticas:
+  • Programe transferências automáticas (Pix agendado) para o mesmo dia do recebimento do salário.
+  • Nunca dependa de "guardar o que sobrar no fim do mês" — o cérebro adapta o consumo ao saldo visível.
+
+PILAR 3: DESIGN DE ATRITO CONTRA IMPULSOS E CRÉDITO ROTATIVO (Friction Design)
+A facilidade do pagamento digital (1-clique e aproximação) anestesia a "dor do pagamento" (Prelec & Loewenstein):
+  • Desative o limite de cheque especial e reduza o limite do cartão de crédito para R$ 0,00 (ou apenas
+    o valor exato de assinaturas essenciais cobertas no orçamento).
+  • Exclua cartões salvos em aplicativos de delivery, transporte e e-commerce.
+  • Regra das 72 Horas: Qualquer compra não prevista acima de R$ 100,00 exige espera obrigatória de
+    3 dias antes da decisão. Mais de 70% dos impulsos desaparecem após esse intervalo.
+
+PILAR 4: CONSTRUÇÃO DO COLCHÃO DE LIQUIDEZ (Diretriz OCDE / Banco Central)
+A principal causa de retorno ao endividamento após acordos é a ocorrência de um imprevisto médico,
+doméstico ou profissional sem reserva líquida:
+  • Meta Mínima de Segurança (3 meses de custos essenciais): R$ {reserva_emergencia_3m:,.2f}
+  • Meta Ideal de Blindagem (6 meses de custos essenciais):   R$ {reserva_emergencia_6m:,.2f}
+  • Transição Pós-Quitação: Assim que liquidar os acordos, redirecione 60% da sua CRP
+    (R$ {aporte_pos_quitacao:,.2f}/mês) para Tesouro Selic ou CDB 100% CDI com liquidez diária.
+    Você atingirá a meta mínima de 3 meses em aproximadamente {meses_colchao_3m} meses, liberando os
+    outros 40% (R$ {lazer_pos_quitacao:,.2f}/mês) para qualidade de vida e lazer sem culpa.
+
+3. CHECKLIST DE MANUTENÇÃO MENSAL (15 MINUTOS)
+--------------------------------------------------------------------------------
+[ ] Dia do Salário: Executar imediatamente a divisão entre Conta A, Conta B e Conta C.
+[ ] Toda Segunda-feira: Conferir o teto semanal de R$ {teto_semanal_dia_a_dia:,.2f} para gastos correntes.
+[ ] Regra de Ouro: Jamais contratar novo empréstimo para pagar parcela de acordo anterior.
+================================================================================
+"""
+
+
 # ================= INTERFACE DO USUÁRIO =================
-st.title("💳 Diagnóstico Multicredores & Rateio Proporcional de Dívidas")
+st.title("💳 Diagnóstico Multicredores, Rateio & Saúde Financeira")
 st.markdown(
-    "Consolidação de múltiplas faturas bancárias com **OCR híbrido**, **blindagem do mínimo existencial** "
-    "e **rateio proporcional (pro-rata)** conforme a Lei nº 14.181/2021."
+    "Consolidação de **cartões de crédito e empréstimos pessoais** com **OCR híbrido**, "
+    "**rateio proporcional (Lei nº 14.181/2021)** e **planejamento preventivo validado**."
 )
 
 with st.sidebar:
@@ -213,7 +290,8 @@ with st.sidebar:
     saude_transporte = st.number_input("Saúde, Remédios e Transporte (R$)", min_value=0.0, value=500.0, step=20.0)
     reserva_dia_a_dia = st.number_input("Margem Livre para Dia a Dia / Imprevistos (R$)", min_value=0.0, value=400.0, step=50.0)
 
-    total_essencial = moradia + alimentacao + contas_basicas + saude_transporte + reserva_dia_a_dia
+    custos_fixos_basicos = moradia + alimentacao + contas_basicas + saude_transporte
+    total_essencial = custos_fixos_basicos + reserva_dia_a_dia
     custo_protegido = max(total_essencial, MINIMO_EXISTENCIAL_LEGAL)
     capacidade_pagamento = max(0.0, renda_liquida - custo_protegido)
 
@@ -225,12 +303,50 @@ with st.sidebar:
         delta=f"{(capacidade_pagamento/renda_liquida*100):.1f}% da renda" if renda_liquida > 0 else "0%"
     )
 
-# Área Principal: Upload Múltiplo
-st.header("2. Upload das Faturas (Múltiplos Bancos)")
+# ================= GRÁFICO 1: DIVISÃO DA RENDA MENSAL =================
+st.header("1. Painel Visual de Comprometimento da Renda")
+col_graf_renda, col_resumo_renda = st.columns([2, 1])
+
+with col_graf_renda:
+    st.subheader("Divisão da Renda Líquida Mensal (Essenciais vs. CRP)")
+    df_renda_chart = pd.DataFrame({
+        "Categoria": [
+            "1. Custos Fixos Essenciais",
+            "2. Margem Livre (Dia a Dia)",
+            "3. Capacidade Real de Pagamento (CRP)"
+        ],
+        "Valor (R$)": [
+            float(custos_fixos_basicos),
+            float(reserva_dia_a_dia),
+            float(capacidade_pagamento)
+        ]
+    }).set_index("Categoria")
+
+    st.bar_chart(df_renda_chart, horizontal=True, color="#1f77b4")
+
+with col_resumo_renda:
+    st.subheader("Proporção Orçamentária")
+    if renda_liquida > 0:
+        pct_essencial = min(1.0, custo_protegido / renda_liquida)
+        pct_crp = min(1.0, capacidade_pagamento / renda_liquida)
+        st.write(f"**Subsistência Protegida:** {pct_essencial*100:.1f}% (R$ {custo_protegido:,.2f})")
+        st.progress(pct_essencial)
+        st.write(f"**Margem para Credores (CRP):** {pct_crp*100:.1f}% (R$ {capacidade_pagamento:,.2f})")
+        st.progress(pct_crp)
+        if capacidade_pagamento <= 0:
+            st.error("Renda 100% comprometida com subsistência.")
+    else:
+        st.info("Informe a renda líquida na barra lateral.")
+
+st.divider()
+
+# ================= SEÇÃO 2: UPLOAD DE CARTÕES E OUTRAS DÍVIDAS =================
+st.header("2. Levantamento Global de Dívidas de Consumo")
+
 col_up, col_opt = st.columns([3, 1])
 with col_up:
     arquivos = st.file_uploader(
-        "Selecione uma ou várias faturas simultaneamente (PDF nativo, PDF escaneado, Print PNG/JPG ou CSV)",
+        "A) Upload de Faturas de Cartão (PDF nativo, PDF escaneado, Print PNG/JPG ou CSV)",
         type=["pdf", "csv", "png", "jpg", "jpeg"],
         accept_multiple_files=True
     )
@@ -239,10 +355,10 @@ with col_opt:
     st.write("")
     forcar_ocr = st.checkbox("Forçar leitura via OCR", help="Marque se algum PDF tiver fontes ilegíveis na extração padrão.")
 
-if arquivos:
-    registros_faturas = []
-    auditoria_textos = {}
+registros_faturas = []
+auditoria_textos = {}
 
+if arquivos:
     for arq in arquivos:
         bytes_data = arq.read()
         nome_arq = arq.name.lower()
@@ -256,104 +372,159 @@ if arquivos:
 
             registros_faturas.append({
                 "Banco / Credor": dados["banco"],
-                "Arquivo": dados["arquivo"],
-                "Leitura": dados["metodo_extracao"],
-                "Fatura Atual (R$)": float(dados["valor_total"]),
-                "Parcelas Futuras (R$)": float(dados["saldo_parcelado_futuro"]),
-                "Juros Rotativo (% a.m.)": float(dados["taxa_juros_mensal"]),
+                "Modalidade": "Cartão de Crédito",
+                "Origem": dados["arquivo"],
+                "Saldo Vencido / Atual (R$)": float(dados["valor_total"]),
+                "Saldo Vincendo / Parcelado (R$)": float(dados["saldo_parcelado_futuro"]),
+                "Taxa Juros (% a.m.)": float(dados["taxa_juros_mensal"]),
             })
             auditoria_textos[arq.name] = dados["texto_bruto"]
         except Exception as e:
             st.error(f"Erro ao ler **{arq.name}**: {e}")
 
-    if registros_faturas:
-        st.success(f"**{len(registros_faturas)} fatura(s)** carregada(s). Confira ou edite os valores na tabela abaixo antes do rateio:")
+# Tabela para inserção manual de empréstimos pessoais, cheque especial, carnês, etc.
+st.subheader("B) Outras Dívidas de Consumo (Empréstimo Pessoal, Cheque Especial, Crediário/Carnê)")
+st.caption(
+    "Adicione linhas abaixo para incluir empréstimos pessoais sem garantia real, cheque especial ou crediários. "
+    "*(Nota: Dívidas com garantia real como financiamento de veículo/imóvel não entram no rateio da Lei 14.181/2021).* "
+)
 
-        st.subheader("3. Quadro Consolidado de Credores (Editável)")
-        df_base = pd.DataFrame(registros_faturas)
+df_outras_template = pd.DataFrame([
+    {
+        "Banco / Credor": "Exemplo - Banco X",
+        "Modalidade": "Empréstimo Pessoal",
+        "Saldo Vencido / Atual (R$)": 0.0,
+        "Saldo Vincendo / Parcelado (R$)": 0.0,
+        "Taxa Juros (% a.m.)": 5.5
+    }
+])
 
-        # Tabela interativa para ajuste manual de valores ou nomes de bancos
-        df_editado = st.data_editor(
-            df_base,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "Banco / Credor": st.column_config.TextColumn("Banco / Credor", required=True),
-                "Arquivo": st.column_config.TextColumn("Arquivo", disabled=True),
-                "Leitura": st.column_config.TextColumn("Método", disabled=True),
-                "Fatura Atual (R$)": st.column_config.NumberColumn("Fatura Atual (R$)", min_value=0.0, step=50.0, format="R$ %.2f"),
-                "Parcelas Futuras (R$)": st.column_config.NumberColumn("Parcelas Futuras (R$)", min_value=0.0, step=50.0, format="R$ %.2f"),
-                "Juros Rotativo (% a.m.)": st.column_config.NumberColumn("Rotativo (% a.m.)", min_value=0.0, step=0.5, format="%.2f%%"),
-            }
-        )
+df_outras_editado = st.data_editor(
+    df_outras_template,
+    num_rows="dynamic",
+    use_container_width=True,
+    hide_index=True,
+    column_config={
+        "Banco / Credor": st.column_config.TextColumn("Instituição / Credor", required=True),
+        "Modalidade": st.column_config.SelectboxColumn(
+            "Modalidade",
+            options=["Empréstimo Pessoal", "Cheque Especial", "Crediário / Carnê", "Crédito Consignado", "Outro Crédito"],
+            required=True
+        ),
+        "Saldo Vencido / Atual (R$)": st.column_config.NumberColumn("Saldo Atual / Atrasado (R$)", min_value=0.0, step=100.0, format="R$ %.2f"),
+        "Saldo Vincendo / Parcelado (R$)": st.column_config.NumberColumn("Parcelas Futuras / Saldo Devedor (R$)", min_value=0.0, step=100.0, format="R$ %.2f"),
+        "Taxa Juros (% a.m.)": st.column_config.NumberColumn("Juros (% a.m.)", min_value=0.0, step=0.5, format="%.2f%%"),
+    }
+)
 
-        # Agrupa por banco caso o usuário suba duas faturas ou cartões diferentes do mesmo banco
-        df_credores = (
-            df_editado
-            .groupby("Banco / Credor", as_index=False)
-            .agg({
-                "Fatura Atual (R$)": "sum",
-                "Parcelas Futuras (R$)": "sum",
-                "Juros Rotativo (% a.m.)": "mean"
-            })
-        )
-        df_credores["Dívida Total (R$)"] = df_credores["Fatura Atual (R$)"] + df_credores["Parcelas Futuras (R$)"]
+lista_consolidada = []
 
-        total_faturas_atuais = df_credores["Fatura Atual (R$)"].sum()
-        total_parcelado_futuro = df_credores["Parcelas Futuras (R$)"].sum()
-        passivo_global = df_credores["Dívida Total (R$)"].sum()
+if registros_faturas:
+    st.subheader("C) Conferência das Faturas de Cartão Extraídas")
+    df_cartoes_editado = st.data_editor(
+        pd.DataFrame(registros_faturas),
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Banco / Credor": st.column_config.TextColumn("Banco / Credor", required=True),
+            "Modalidade": st.column_config.TextColumn("Modalidade", disabled=True),
+            "Origem": st.column_config.TextColumn("Arquivo", disabled=True),
+            "Saldo Vencido / Atual (R$)": st.column_config.NumberColumn("Fatura Atual (R$)", min_value=0.0, step=50.0, format="R$ %.2f"),
+            "Saldo Vincendo / Parcelado (R$)": st.column_config.NumberColumn("Parcelas Futuras (R$)", min_value=0.0, step=50.0, format="R$ %.2f"),
+            "Taxa Juros (% a.m.)": st.column_config.NumberColumn("Rotativo (% a.m.)", min_value=0.0, step=0.5, format="%.2f%%"),
+        }
+    )
+    lista_consolidada.append(df_cartoes_editado[["Banco / Credor", "Modalidade", "Saldo Vencido / Atual (R$)", "Saldo Vincendo / Parcelado (R$)", "Taxa Juros (% a.m.)"]])
 
-        # Cálculo do Rateio Proporcional (Pro-Rata)
-        if passivo_global > 0:
-            df_credores["Peso na Dívida (%)"] = (df_credores["Dívida Total (R$)"] / passivo_global) * 100.0
-            df_credores["Teto Mensal Rateado (R$)"] = (df_credores["Dívida Total (R$)"] / passivo_global) * capacidade_pagamento
-        else:
-            df_credores["Peso na Dívida (%)"] = 0.0
-            df_credores["Teto Mensal Rateado (R$)"] = 0.0
+df_outras_validas = df_outras_editado[
+    (df_outras_editado["Saldo Vencido / Atual (R$)"].fillna(0) + df_outras_editado["Saldo Vincendo / Parcelado (R$)"].fillna(0)) > 0
+].copy()
 
-        # Métricas Globais
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Credores Consolidados", f"{len(df_credores)} banco(s)")
-        m2.metric("Soma das Faturas Atuais", f"R$ {total_faturas_atuais:,.2f}")
-        m3.metric("Parcelas Futuras Totais", f"R$ {total_parcelado_futuro:,.2f}")
-        m4.metric("Passivo Global Consolidado", f"R$ {passivo_global:,.2f}")
+if not df_outras_validas.empty:
+    lista_consolidada.append(df_outras_validas[["Banco / Credor", "Modalidade", "Saldo Vencido / Atual (R$)", "Saldo Vincendo / Parcelado (R$)", "Taxa Juros (% a.m.)"]])
+
+# ================= SEÇÃO 3: CONSOLIDAÇÃO, GRÁFICO DE CREDORES E RATEIO =================
+passivo_global = 0.0
+
+if lista_consolidada:
+    df_tudo = pd.concat(lista_consolidada, ignore_index=True)
+    df_tudo["Dívida Total (R$)"] = df_tudo["Saldo Vencido / Atual (R$)"].fillna(0) + df_tudo["Saldo Vincendo / Parcelado (R$)"].fillna(0)
+
+    df_credores = (
+        df_tudo
+        .groupby("Banco / Credor", as_index=False)
+        .agg({
+            "Modalidade": lambda x: " + ".join(sorted(set(x))),
+            "Saldo Vencido / Atual (R$)": "sum",
+            "Saldo Vincendo / Parcelado (R$)": "sum",
+            "Dívida Total (R$)": "sum",
+            "Taxa Juros (% a.m.)": "mean"
+        })
+    )
+
+    total_atual = df_credores["Saldo Vencido / Atual (R$)"].sum()
+    total_vincendo = df_credores["Saldo Vincendo / Parcelado (R$)"].sum()
+    passivo_global = df_credores["Dívida Total (R$)"].sum()
+
+    if passivo_global > 0:
+        df_credores["Peso na Dívida (%)"] = (df_credores["Dívida Total (R$)"] / passivo_global) * 100.0
+        df_credores["Teto Mensal Rateado (R$)"] = (df_credores["Dívida Total (R$)"] / passivo_global) * capacidade_pagamento
 
         st.divider()
-        st.header("4. Plano de Rateio Proporcional entre Credores")
+        st.header("3. Diagnóstico Consolidado & Rateio Proporcional")
 
-        if passivo_global <= 0:
-            st.info("Nenhum saldo devedor identificado. Preencha os valores na tabela acima para calcular o rateio.")
-        elif capacidade_pagamento <= 0:
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Credores Consolidados", f"{len(df_credores)} instituição(ões)")
+        m2.metric("Exigível Imediato / Atual", f"R$ {total_atual:,.2f}")
+        m3.metric("Parcelas Futuras / Saldo", f"R$ {total_vincendo:,.2f}")
+        m4.metric("Passivo Global Total", f"R$ {passivo_global:,.2f}")
+
+        # ================= GRÁFICO 2: PESO PERCENTUAL POR CREDOR =================
+        df_exibicao_rateio = df_credores[[
+            "Banco / Credor",
+            "Modalidade",
+            "Saldo Vencido / Atual (R$)",
+            "Saldo Vincendo / Parcelado (R$)",
+            "Dívida Total (R$)",
+            "Peso na Dívida (%)",
+            "Teto Mensal Rateado (R$)"
+        ]].sort_values(by="Dívida Total (R$)", ascending=False)
+
+        st.subheader("📈 Concentração da Dívida por Instituição Financeira")
+        col_graf_cred, col_pct_cred = st.columns([2, 1])
+
+        with col_graf_cred:
+            df_cred_chart = df_exibicao_rateio[["Banco / Credor", "Dívida Total (R$)"]].set_index("Banco / Credor")
+            st.bar_chart(df_cred_chart, color="#d9534f")
+
+        with col_pct_cred:
+            st.markdown("**Peso Percentual no Passivo Total**")
+            for _, row in df_exibicao_rateio.iterrows():
+                peso = row["Peso na Dívida (%)"]
+                st.write(f"**{row['Banco / Credor']}:** {peso:.1f}% (R$ {row['Dívida Total (R$)']:,.2f})")
+                st.progress(min(1.0, peso / 100.0))
+
+        if capacidade_pagamento <= 0:
             st.error(
                 "🚨 **ALERTA DE SUPERENDIVIDAMENTO CRÍTICO:** Suas despesas essenciais consomem 100% da sua renda líquida. "
-                "**NÃO pague nenhum cartão** retirando recursos da alimentação, saúde ou moradia."
+                "**NÃO pague nenhum credor** retirando recursos da alimentação, saúde ou moradia."
             )
             st.markdown("""
             **Conduta Recomendada (Lei nº 14.181/2021):**
             1. **Preservação Integral do Mínimo Existencial:** Suspenda pagamentos de crédito não garantido até recompor sua margem financeira.
-            2. **Repactuação Global Judicial/Procon:** Apresente este quadro consolidado de credores requerendo carência inicial de até 180 dias para início do plano de pagamento.
+            2. **Repactuação Global Judicial/Procon:** Apresente este quadro consolidado requerendo carência inicial de até 180 dias para início do plano.
             """)
         else:
-            # Tabela Principal de Rateio Pro-Rata
-            st.subheader("📊 Distribuição Justa da Capacidade Real de Pagamento (CRP)")
+            st.subheader("📊 Tabela de Distribuição Justa da Capacidade Real de Pagamento (CRP)")
             st.write(
-                f"Sua margem mensal segura de **R$ {capacidade_pagamento:,.2f}** foi rateada exatamente na proporção "
-                "do saldo devedor de cada instituição financeira:"
+                f"Sua margem mensal segura de **R$ {capacidade_pagamento:,.2f}** foi rateada proporcionalmente "
+                "entre todos os credores (cartões + empréstimos):"
             )
-
-            df_exibicao_rateio = df_credores[[
-                "Banco / Credor",
-                "Fatura Atual (R$)",
-                "Parcelas Futuras (R$)",
-                "Dívida Total (R$)",
-                "Peso na Dívida (%)",
-                "Teto Mensal Rateado (R$)"
-            ]].sort_values(by="Dívida Total (R$)", ascending=False)
 
             st.dataframe(
                 df_exibicao_rateio.style.format({
-                    "Fatura Atual (R$)": "R$ {:,.2f}",
-                    "Parcelas Futuras (R$)": "R$ {:,.2f}",
+                    "Saldo Vencido / Atual (R$)": "R$ {:,.2f}",
+                    "Saldo Vincendo / Parcelado (R$)": "R$ {:,.2f}",
                     "Dívida Total (R$)": "R$ {:,.2f}",
                     "Peso na Dívida (%)": "{:.2f}%",
                     "Teto Mensal Rateado (R$)": "R$ {:,.2f}",
@@ -365,7 +536,7 @@ if arquivos:
             st.divider()
             tab1, tab2, tab3 = st.tabs([
                 "Opção A: Plano Global Lei 14.181/2021 (Até 60x)",
-                "Opção B: Acordo Parcelado por Credor",
+                "Opção B: Acordo Parcelado Extrajudicial",
                 "Opção C: Formação de Reserva & Quitação com Deságio"
             ])
 
@@ -382,18 +553,18 @@ if arquivos:
 
                 if soma_parcelas_propostas <= capacidade_pagamento:
                     st.success(
-                        f"✅ **Plano Viável:** Em **{prazo_global} meses**, a soma das parcelas de todos os bancos fica em "
+                        f"✅ **Plano Viável:** Em **{prazo_global} meses**, a soma das parcelas de todos os credores fica em "
                         f"**R$ {soma_parcelas_propostas:,.2f}/mês**, cabendo integralmente dentro da sua CRP de R$ {capacidade_pagamento:,.2f}."
                     )
                 else:
                     st.warning(
                         f"⚠️ **Necessidade de Deságio no Principal:** Mesmo em {prazo_global}x, as parcelas somam "
                         f"**R$ {soma_parcelas_propostas:,.2f}/mês**, superando seu teto de **R$ {capacidade_pagamento:,.2f}**. "
-                        "Na audiência de conciliação, a proposta deverá travar o pagamento mensal no **Teto Mensal Rateado** de cada credor."
+                        "Na conciliação, a proposta deve travar o pagamento mensal no **Teto Mensal Rateado** de cada credor."
                     )
 
                 st.dataframe(
-                    df_plano[["Banco / Credor", "Dívida Total (R$)", "Peso na Dívida (%)", "Teto Mensal Rateado (R$)", "Parcela Proposta (R$)"]].style.format({
+                    df_plano[["Banco / Credor", "Modalidade", "Dívida Total (R$)", "Peso na Dívida (%)", "Teto Mensal Rateado (R$)", "Parcela Proposta (R$)"]].style.format({
                         "Dívida Total (R$)": "R$ {:,.2f}",
                         "Peso na Dívida (%)": "{:.2f}%",
                         "Teto Mensal Rateado (R$)": "R$ {:,.2f}",
@@ -417,7 +588,7 @@ if arquivos:
                 if prazo_encontrado:
                     st.success(
                         f"Possível quitar todos os credores simultaneamente em **{prazo_encontrado[0]} parcelas**, "
-                        f"totalizando **R$ {prazo_encontrado[1]:,.2f}/mês** (respeitando o teto rateado de cada banco)."
+                        f"totalizando **R$ {prazo_encontrado[1]:,.2f}/mês** (respeitando o teto rateado de cada instituição)."
                     )
                 else:
                     st.error(
@@ -429,7 +600,7 @@ if arquivos:
                 st.subheader("Estratégia de Acúmulo de Reserva e Liquidação à Vista por Credor")
                 desconto_meta = st.slider("Meta de desconto para quitação à vista (Haircut %)", 40, 85, 70, 5)
 
-                df_desagio = df_exibicao_rateio[["Banco / Credor", "Dívida Total (R$)", "Teto Mensal Rateado (R$)"]].copy()
+                df_desagio = df_exibicao_rateio[["Banco / Credor", "Modalidade", "Dívida Total (R$)", "Teto Mensal Rateado (R$)"]].copy()
                 df_desagio["Alvo para Acordo à Vista (R$)"] = df_desagio["Dívida Total (R$)"] * (1 - desconto_meta / 100.0)
                 df_desagio["Meses de Poupança (Pro-Rata)"] = (
                     df_desagio["Alvo para Acordo à Vista (R$)"] / df_desagio["Teto Mensal Rateado (R$)"]
@@ -441,7 +612,7 @@ if arquivos:
                 st.info(
                     f"Poupando **R$ {capacidade_pagamento:,.2f}/mês** em aplicação de liquidez diária (100% CDI), "
                     f"você acumula **R$ {total_alvo_acordo:,.2f}** em aproximadamente **{meses_totais_reserva} meses** "
-                    f"para liquidar **todos** os bancos à vista com {desconto_meta}% de desconto."
+                    f"para liquidar **todos** os credores à vista com {desconto_meta}% de desconto."
                 )
 
                 st.dataframe(
@@ -455,7 +626,46 @@ if arquivos:
                     hide_index=True
                 )
 
-        with st.expander("🔍 Auditoria: Ver texto bruto extraído de cada arquivo"):
-            arquivo_selecionado = st.selectbox("Escolha o arquivo para inspecionar:", list(auditoria_textos.keys()))
-            if arquivo_selecionado:
-                st.text(auditoria_textos[arquivo_selecionado][:4000])
+# ================= SEÇÃO 4: PLANEJAMENTO FINANCEIRO SAUDÁVEL (CIENTÍFICO) =================
+st.divider()
+st.header("4. Prevenção de Reincidência & Planejamento Financeiro Saudável")
+st.markdown(
+    "Gere um plano comportamental personalizado (baseado em **Economia Comportamental** e **diretrizes BCB/OCDE**) "
+    "para blindar o orçamento e impedir o novo acúmulo de dívidas."
+)
+
+if st.button("🧠 Gerar Proposta de Planejamento Financeiro Saudável", type="primary"):
+    plano_texto = gerar_planejamento_saudavel_texto(
+        renda=renda_liquida,
+        custo_essencial=custo_protegido,
+        reserva_dia_a_dia=reserva_dia_a_dia,
+        crp=capacidade_pagamento,
+        passivo_total=passivo_global
+    )
+
+    teto_semanal = reserva_dia_a_dia / 4.33 if reserva_dia_a_dia > 0 else 0.0
+    reserva_3m = custo_protegido * 3
+    reserva_6m = custo_protegido * 6
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Teto Semanal para o Dia a Dia", f"R$ {teto_semanal:,.2f}/semana", help="Regra da Contabilidade Mental: dividir o gasto variável por semana evita o estouro antes do dia 20.")
+    c2.metric("Meta Reserva de Emergência (Mínima)", f"R$ {reserva_3m:,.2f}", help="Equivalente a 3 meses do custo de subsistência protegido (padrão OCDE/BCB).")
+    c3.metric("Meta Reserva Ideal (Blindagem Total)", f"R$ {reserva_6m:,.2f}", help="Equivalente a 6 meses do custo de subsistência protegido.")
+
+    st.success("Protocolo comportamental gerado com sucesso! Você pode visualizar o resumo abaixo ou baixar o documento completo.")
+
+    with st.expander("📋 Visualizar Protocolo Completo de Saúde Financeira", expanded=True):
+        st.code(plano_texto, language="text")
+
+    st.download_button(
+        label="📥 Baixar Plano de Planejamento Financeiro (.txt)",
+        data=plano_texto.encode("utf-8"),
+        file_name=f"Planejamento_Financeiro_Saudavel_{datetime.now().strftime('%Y%m%d')}.txt",
+        mime="text/plain"
+    )
+
+if auditoria_textos:
+    with st.expander("🔍 Auditoria: Ver texto bruto extraído das faturas"):
+        arquivo_selecionado = st.selectbox("Escolha o arquivo para inspecionar:", list(auditoria_textos.keys()))
+        if arquivo_selecionado:
+            st.text(auditoria_textos[arquivo_selecionado][:4000])
