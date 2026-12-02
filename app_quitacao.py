@@ -187,6 +187,8 @@ def calcular_parcela_price(principal: float, taxa_mensal_pct: float, meses: int)
 
 
 def formatar_moeda_br(valor: float) -> str:
+    if pd.isna(valor):
+        valor = 0.0
     return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
@@ -207,10 +209,12 @@ def gerar_minuta_peticao(
     
     linhas_tabela_credores = ""
     for _, row in df_rateio.iterrows():
+        peso = 0.0 if pd.isna(row['Peso na Dívida (%)']) else row['Peso na Dívida (%)']
+        teto = 0.0 if pd.isna(row['Teto Mensal Rateado (R$)']) else row['Teto Mensal Rateado (R$)']
         linhas_tabela_credores += (
             f"   * {row['Banco / Credor']}: Passivo de {formatar_moeda_br(row['Dívida Total (R$)'])} "
-            f"({row['Peso na Dívida (%)']:.2f}% do total) -> Parcela Mensal Proposta: "
-            f"{formatar_moeda_br(row['Teto Mensal Rateado (R$)'])}\n"
+            f"({peso:.2f}% do total) -> Parcela Mensal Proposta: "
+            f"{formatar_moeda_br(teto)}\n"
         )
 
     data_hoje = datetime.now().strftime("%d/%m/%Y")
@@ -421,7 +425,7 @@ if arquivos:
             "Peso na Dívida (%)",
             "Teto Mensal Rateado (R$)"
         ]
-        df_exibicao_rateio = df_credores[colunas_rateio].sort_values(by="Dívida Total (R$)", ascending=False)
+        df_exibicao_rateio = df_credores[colunas_rateio].sort_values(by="Dívida Total (R$)", ascending=False).fillna(0.0)
 
         st.dataframe(
             df_exibicao_rateio.style.format({
@@ -522,6 +526,134 @@ if arquivos:
                 df_desagio["Alvo para Acordo à Vista (R$)"] = (
                     df_desagio["Dívida Total (R$)"] * (1 - desconto_meta / 100.0)
                 )
-                df_desagio["Meses de Poupança (Pro-Rata)"] = (
-                    df_desagio["Alvo para Acordo à Vista (R$)"] / df_desagio["Teto Mensal Rateado (R$)"]
-                ).apply(lambda x: int(x) + 1 if x > 0 else 0)
+                df_desagio["Meses de Poupança (Pro-Rata)"] = df_desagio.apply(
+                    lambda r: int(r["Alvo para Acordo à Vista (R$)"] / r["Teto Mensal Rateado (R$)"]) + 1
+                    if r["Teto Mensal Rateado (R$)"] > 0 else 0,
+                    axis=1
+                )
+
+                total_alvo_acordo = df_desagio["Alvo para Acordo à Vista (R$)"].sum()
+                meses_totais_reserva = int(total_alvo_acordo / capacidade_pagamento) + 1
+
+                st.info(
+                    f"Poupando **{formatar_moeda_br(capacidade_pagamento)}/mês**, acumula-se "
+                    f"**{formatar_moeda_br(total_alvo_acordo)}** em **{meses_totais_reserva} meses** "
+                    f"para quitar todos os credores com {desconto_meta}% de desconto."
+                )
+                st.dataframe(
+                    df_desagio.style.format({
+                        "Dívida Total (R$)": "R$ {:,.2f}",
+                        "Teto Mensal Rateado (R$)": "R$ {:,.2f}",
+                        "Alvo para Acordo à Vista (R$)": "R$ {:,.2f}",
+                        "Meses de Poupança (Pro-Rata)": "{} meses"
+                    }),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+        with tab4:
+            st.subheader("⚖️ Guia Prático: Rito Administrativo (Consumidor.gov / Procon) e Judicial (Art. 104-A CDC)")
+            st.markdown(
+                "Navegue pelas 3 etapas abaixo para extrair o **texto de reclamação administrativa**, "
+                "o **checklist do Procon/CEJUSC** e a **Petição Inicial preenchida**:"
+            )
+
+            sub_etapa1, sub_etapa2, sub_etapa3 = st.tabs([
+                "1️⃣ Etapa 1: Consumidor.gov.br & BACEN",
+                "2️⃣ Etapa 2: Procon & CEJUSC (Art. 104-C)",
+                "3️⃣ Etapa 3: Gerador de Petição Inicial (Art. 104-A)"
+            ])
+
+            with sub_etapa1:
+                st.markdown("""
+                Antes ou paralelamente ao pedido de audiência global, registre uma reclamação individual contra **cada banco** na plataforma **[consumidor.gov.br](https://www.consumidor.gov.br)** (e no **Registrato/BACEN**). Isso cria prova documental da **boa-fé do consumidor** e da recusa bancária.
+
+                **Passo a passo no Consumidor.gov.br:**
+                1. **Problema:** Selecione *"Dificuldade para renegociar / parcelar dívida"* ou *"Cobrança indevida / abusiva"*.
+                2. **Anexos obrigatórios:** Anexe as faturas analisadas e o comprovante de renda.
+                3. **Texto-padrão pronto para colar na reclamação (selecione o credor abaixo):**
+                """)
+
+                lista_credores_nomes = df_exibicao_rateio["Banco / Credor"].tolist()
+                credor_selecionado = st.selectbox(
+                    "Gerar texto de reclamação para o credor:",
+                    lista_credores_nomes,
+                    key="select_credor_consumidor_gov"
+                )
+                dados_credor = df_exibicao_rateio[df_exibicao_rateio["Banco / Credor"] == credor_selecionado].iloc[0]
+
+                texto_consumidor_gov = f"""À Instituição Financeira {credor_selecionado},
+
+Na qualidade de consumidor(a) pessoa natural de boa-fé, venho formalizar pedido de repactuação de débito com fundamento nos arts. 6º, III, 54-B e 104-A do Código de Defesa do Consumidor (Lei nº 14.181/2021 — Lei do Superendividamento).
+
+1. INFORMAÇÃO E TRANSPARÊNCIA (Art. 54-B do CDC): Requeiro a apresentação da planilha detalhada de evolução da dívida, discriminando o valor principal original, taxas de juros remuneratórios aplicadas mês a mês, encargos moratórios e Custo Efetivo Total (CET).
+
+2. PROPOSTA DE PAGAMENTO PRESERVANDO O MÍNIMO EXISTENCIAL: Minha renda líquida mensal é de {formatar_moeda_br(renda_liquida)}, sendo {formatar_moeda_br(custo_protegido)} comprometidos com despesas essenciais de subsistência (moradia, alimentação, saúde e serviços básicos), restando a Capacidade Real de Pagamento global de {formatar_moeda_br(capacidade_pagamento)}/mês para rateio entre todos os meus credores.
+
+Considerando que o débito junto a esta instituição ({formatar_moeda_br(dados_credor['Dívida Total (R$)'])}) representa {dados_credor['Peso na Dívida (%)']:.2f}% do meu passivo total, apresento proposta formal de repactuação em até 60 parcelas mensais respeitando o teto proporcional de {formatar_moeda_br(dados_credor['Teto Mensal Rateado (R$)'])}/mês (ou quitação à vista mediante deságio compatível sobre o principal).
+
+Aguardo contraproposta formal e a suspensão imediata de encargos moratórios abusivos."""
+
+                st.text_area(
+                    "Copie e cole no campo 'Descrição da Reclamação' do Consumidor.gov.br:",
+                    value=texto_consumidor_gov,
+                    height=280,
+                    key=f"txt_consumidor_{credor_selecionado}"
+                )
+
+            with sub_etapa2:
+                st.markdown(f"""
+                Nos termos do **art. 104-C do CDC**, os órgãos públicos do Sistema Nacional de Defesa do Consumidor (**Procon**, **Defensoria Pública** e **CEJUSCs** dos Tribunais) têm competência para instaurar a **audiência conciliatória global** reunindo todos os credores simultaneamente.
+
+                **Checklist de Documentos para Protocolo no Procon / CEJUSC:**
+                * **Documentos pessoais:** RG, CPF e comprovante de residência atualizado.
+                * **Comprovantes de renda:** 3 últimos contracheques, extrato bancário ou declaração de imposto de renda/MEI.
+                * **Comprovantes do Mínimo Existencial (Crucial):** Contas de água, luz, internet, contrato de aluguel/recibos, notas fiscais de supermercado e receitas/gastos médicos (comprovando o gasto de **{formatar_moeda_br(custo_protegido)}**).
+                * **Relação de Credores e Contratos:** As faturas carregadas neste sistema e os protocolos de resposta do *Consumidor.gov.br*.
+                * **Planilha de Rateio:** Imprima ou salve em PDF o quadro gerado na seção 4 desta ferramenta para anexar ao requerimento administrativo.
+                """)
+
+            with sub_etapa3:
+                st.markdown("Preencha os dados processuais abaixo para gerar a minuta já alimentada com todos os cálculos das faturas:")
+                
+                c_p1, c_p2 = st.columns(2)
+                with c_p1:
+                    comarca_input = st.text_input("Comarca / Cidade-UF", value="Parnaíba - PI", key="pet_comarca")
+                    nome_autor_input = st.text_input("Nome Completo do(a) Requerente", value="[NOME COMPLETO DO CONSUMIDOR]", key="pet_autor")
+                with c_p2:
+                    prazo_peticao = st.number_input("Prazo do Plano (meses - máx. 60)", min_value=12, max_value=60, value=60, step=6, key="pet_prazo")
+                    carencia_peticao = st.number_input("Carência para 1ª parcela (dias - máx. 180)", min_value=30, max_value=180, value=180, step=30, key="pet_carencia")
+                
+                qualificacao_input = st.text_input(
+                    "Qualificação completa (nacionalidade, estado civil, profissão, CPF, endereço)",
+                    value="brasileiro(a), [estado civil], [profissão], inscrito(a) no CPF sob o nº [000.000.000-00], residente e domiciliado(a) na [Endereço Completo]",
+                    key="pet_qualificacao"
+                )
+
+                texto_peticao = gerar_minuta_peticao(
+                    comarca=comarca_input,
+                    nome_autor=nome_autor_input,
+                    qualificacao_autor=qualificacao_input,
+                    renda_liquida=renda_liquida,
+                    despesas_dict=despesas_dict,
+                    custo_protegido=custo_protegido,
+                    capacidade_pagamento=capacidade_pagamento,
+                    df_rateio=df_exibicao_rateio,
+                    passivo_global=passivo_global,
+                    prazo_meses=prazo_peticao,
+                    carencia_dias=carencia_peticao
+                )
+
+                st.text_area("Pré-visualização da Minuta da Petição Inicial:", value=texto_peticao, height=380, key="pet_preview")
+
+                st.download_button(
+                    label="📥 Baixar Minuta da Petição Inicial (.txt pronta para Word/Docs)",
+                    data=texto_peticao.encode("utf-8"),
+                    file_name=f"Peticao_Repactuacao_Lei14181_{datetime.now().strftime('%Y%m%d')}.txt",
+                    mime="text/plain"
+                )
+
+        with st.expander("🔍 Auditoria: Ver texto bruto extraído de cada arquivo"):
+            arquivo_selecionado = st.selectbox("Escolha o arquivo para inspecionar:", list(auditoria_textos.keys()))
+            if arquivo_selecionado:
+                st.text(auditoria_textos[arquivo_selecionado][:4000])
